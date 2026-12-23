@@ -1,0 +1,212 @@
+@theme {
+  /* Core HunchLabs Obsidian + Signal Red Palette */
+  --color-obsidian: #08090B;
+  --color-carbon: #121418;
+  --color-slate: #2A2F36;
+  --color-signal-red: #E53935;
+  --color-accent-red: #FF6B6B;
+  --color-cloud: #F5F5F7;
+  --color-muted: #B7B9BE;
+  --color-line: #2A2F36;
+  --color-primary-container: #410002;
+  --color-on-primary-container: #FFDAD6;
+  --color-success: #2E7D32;
+  --color-warning: #ED6C02;
+  --color-error: #D32F2F;
+
+  /* Semantic Dark & Light Surface Tokens */
+  --color-dark-surface: #08090B;
+  --color-dark-on-surface: #F5F5F7;
+  --color-dark-surface-container: #121418;
+  --color-dark-surface-container-high: #2A2F36;
+  --color-dark-on-surface-variant: #B7B9BE;
+  --color-dark-primary: #C62828;
+  --color-dark-on-primary: #FFFFFF;
+  --color-dark-outline: #2A2F36;
+
+  --color-light-surface: #F5F5F7;
+  --color-light-on-surface: #08090B;
+  --color-light-surface-container: #FFFFFF;
+  --color-light-on-surface-variant: #464749;
+  --color-light-primary: #C62828;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-outline: #C7C6C9;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-DEFAULT: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  /* Spacing Rhythm (8px base) */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section-sm: 64px;
+  --spacing-section-lg: 96px;
+  --spacing-page-margin: 24px;
+
+  /* Typography */
+  --font-display: var(--font-inter), "Inter", sans-serif;
+  --font-headline: var(--font-inter), "Inter", sans-serif;
+  --font-title: var(--font-inter), "Inter", sans-serif;
+  --font-body: var(--font-inter), "Inter", sans-serif;
+  --font-label: var(--font-inter), "Inter", sans-serif;
+
+  --text-display-xl: 4.5rem;
+  --text-display-xl--line-height: 4.75rem;
+  --text-display-xl--letter-spacing: -0.03em;
+  --text-display-xl--font-weight: 300;
+
+  --text-display-xl-mobile: 2rem;
+  --text-display-xl-mobile--line-height: 2.375rem;
+  --text-display-xl-mobile--letter-spacing: -0.02em;
+  --text-display-xl-mobile--font-weight: 300;
+
+  --text-display-lg: 3.5rem;
+  --text-display-lg--line-height: 3.875rem;
+  --text-display-lg--letter-spacing: -0.03em;
+  --text-display-lg--font-weight: 300;
+
+  --text-display-lg-mobile: 2rem;
+  --text-display-lg-mobile--line-height: 2.375rem;
+  --text-display-lg-mobile--letter-spacing: -0.02em;
+  --text-display-lg-mobile--font-weight: 300;
+
+  --text-headline-lg: 2.5rem;
+  --text-headline-lg--line-height: 3rem;
+  --text-headline-lg--letter-spacing: -0.02em;
+  --text-headline-lg--font-weight: 400;
+
+  --text-headline-lg-mobile: 1.75rem;
+  --text-headline-lg-mobile--line-height: 2.125rem;
+  --text-headline-lg-mobile--letter-spacing: -0.015em;
+  --text-headline-lg-mobile--font-weight: 400;
+
+  --text-headline-md: 1.75rem;
+  --text-headline-md--line-height: 2.25rem;
+  --text-headline-md--letter-spacing: -0.015em;
+  --text-headline-md--font-weight: 400;
+
+  --text-title-lg: 1.25rem;
+  --text-title-lg--line-height: 1.75rem;
+  --text-title-lg--letter-spacing: -0.01em;
+  --text-title-lg--font-weight: 500;
+
+  --text-title-md: 1rem;
+  --text-title-md--line-height: 1.5rem;
+  --text-title-md--letter-spacing: -0.006em;
+  --text-title-md--font-weight: 600;
+
+  --text-body-lg: 1.125rem;
+  --text-body-lg--line-height: 1.75rem;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 0.9375rem;
+  --text-body-md--line-height: 1.5rem;
+  --text-body-md--font-weight: 400;
+
+  --text-label-lg: 0.875rem;
+  --text-label-lg--line-height: 1.25rem;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-sm: 0.75rem;
+  --text-label-sm--line-height: 1rem;
+  --text-label-sm--letter-spacing: 0.02em;
+  --text-label-sm--font-weight: 500;
+
+  /* Motion */
+  --transition-duration-state-change: 150ms;
+  --transition-duration-surface-enter: 400ms;
+  --transition-duration-surface-exit: 200ms;
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    color-scheme: dark;
+    background-color: var(--color-obsidian);
+    color: var(--color-cloud);
+  }
+
+  html.light {
+    color-scheme: light;
+    --color-obsidian: #F5F5F7;
+    --color-carbon: #FFFFFF;
+    --color-slate: #D6D6DF;
+    --color-line: #D6D6DF;
+    --color-cloud: #08090B;
+    --color-muted: #464749;
+    --color-accent-red: #C62828;
+    --color-primary-container: #FFEBEE;
+    --color-on-primary-container: #8E0000;
+    --color-dark-surface: #F5F5F7;
+    --color-dark-on-surface: #08090B;
+    --color-dark-primary: #C62828;
+    --color-dark-on-primary: #FFFFFF;
+    --color-dark-outline: #D6D6DF;
+  }
+
+  body {
+    background-color: var(--color-obsidian);
+    color: var(--color-cloud);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+    transition: background-color 150ms ease-out, color 150ms ease-out;
+  }
+}
+
+.hero-ambient {
+  background:
+    radial-gradient(600px circle at 72% 38%, rgba(229, 57, 53, 0.16), transparent 65%),
+    radial-gradient(480px circle at 20% 15%, rgba(42, 47, 54, 0.28), transparent 70%);
+}
+
+html.light .hero-ambient {
+  background:
+    radial-gradient(600px circle at 72% 38%, rgba(198, 40, 40, 0.08), transparent 65%),
+    radial-gradient(480px circle at 20% 15%, rgba(8, 9, 11, 0.04), transparent 70%);
+}
+
+.auth-halo {
+  background:
+    radial-gradient(520px circle at 50% 35%, rgba(229, 57, 53, 0.16), transparent 65%),
+    radial-gradient(640px circle at 50% 80%, rgba(42, 47, 54, 0.22), transparent 70%);
+}
+
+html.light .auth-halo {
+  background:
+    radial-gradient(520px circle at 50% 35%, rgba(198, 40, 40, 0.08), transparent 65%),
+    radial-gradient(640px circle at 50% 80%, rgba(8, 9, 11, 0.04), transparent 70%);
+}
+
+.red-edge-top {
+  box-shadow: inset 0 1px 0 0 rgba(255, 107, 107, 0.25);
+}
+
+html.light .red-edge-top {
+  box-shadow: inset 0 1px 0 0 rgba(198, 40, 40, 0.35);
+}
+
+html.light [class*="rgba(0,0,0,0.9)"] {
+  box-shadow: 0 16px 36px -12px rgba(8, 9, 11, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

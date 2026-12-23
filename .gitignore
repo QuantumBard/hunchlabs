@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & Cache
+dist/
+.next/
+.next-e2e/
+out/
+.turbo/
+*.tsbuildinfo
+
+# Environment files (never commit secrets)
+.env
+.env.local
+.env.*.local
+
+# Logs & OS
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+
+# Test artifacts
+coverage/
+playwright-report/
+test-results/
+
+# Prisma generated client artifacts if emitted locally
+packages/database/src/generated/

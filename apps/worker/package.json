@@ -1,0 +1,30 @@
+{
+  "name": "@hunchlabs/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist .turbo"
+  },
+  "dependencies": {
+    "@hunchlabs/application": "workspace:*",
+    "@hunchlabs/config": "workspace:*",
+    "@hunchlabs/contracts": "workspace:*",
+    "@hunchlabs/database": "workspace:*",
+    "@hunchlabs/domain": "workspace:*",
+    "@hunchlabs/email": "workspace:*",
+    "bullmq": "^5.40.0",
+    "ioredis": "^5.6.0"
+  },
+  "devDependencies": {
+    "@hunchlabs/test-utils": "workspace:*",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}

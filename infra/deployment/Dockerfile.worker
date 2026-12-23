@@ -1,0 +1,16 @@
+FROM node:22-alpine AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable
+
+WORKDIR /app
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml* ./
+COPY apps/worker/package.json apps/worker/package.json
+COPY packages ./packages
+RUN pnpm install --frozen-lockfile --filter @hunchlabs/worker...
+
+COPY apps/worker apps/worker
+RUN pnpm --filter @hunchlabs/database db:generate
+RUN pnpm --filter @hunchlabs/worker build
+
+CMD ["node", "apps/worker/dist/main.js"]

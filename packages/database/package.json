@@ -1,0 +1,37 @@
+{
+  "name": "@hunchlabs/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "node --env-file-if-exists=../../.env ./node_modules/prisma/build/index.js generate",
+    "db:validate": "node --env-file-if-exists=../../.env ./node_modules/prisma/build/index.js validate",
+    "db:migrate:dev": "node --env-file-if-exists=../../.env ./node_modules/prisma/build/index.js migrate dev",
+    "db:migrate:deploy": "node --env-file-if-exists=../../.env ./node_modules/prisma/build/index.js migrate deploy",
+    "db:seed": "node --env-file-if-exists=../../.env --import tsx prisma/seed.ts",
+    "clean": "rm -rf dist .turbo"
+  },
+  "dependencies": {
+    "@hunchlabs/application": "workspace:*",
+    "@hunchlabs/auth": "workspace:*",
+    "@hunchlabs/domain": "workspace:*",
+    "@prisma/client": "^6.5.0"
+  },
+  "devDependencies": {
+    "@hunchlabs/config": "workspace:*",
+    "@types/node": "^22.10.0",
+    "prisma": "^6.5.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}

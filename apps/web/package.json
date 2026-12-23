@@ -1,0 +1,43 @@
+{
+  "name": "@hunchlabs/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "lint": "eslint src --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "NEXT_DIST_DIR=.next-e2e next build && playwright test",
+    "clean": "rm -rf .next .next-e2e dist .turbo"
+  },
+  "dependencies": {
+    "@hunchlabs/api-client": "workspace:*",
+    "@hunchlabs/auth": "workspace:*",
+    "@hunchlabs/contracts": "workspace:*",
+    "@hunchlabs/design-tokens": "workspace:*",
+    "@hunchlabs/domain": "workspace:*",
+    "@hunchlabs/ui": "workspace:*",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "lucide-react": "^0.475.0",
+    "next": "^15.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@hunchlabs/config": "workspace:*",
+    "@playwright/test": "^1.59.1",
+    "@tailwindcss/postcss": "^4.2.2",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.22.0",
+    "eslint-config-next": "^16.5.1",
+    "postcss": "^8.5.10",
+    "tailwindcss": "^4.2.2",
+    "typescript": "^5.7.3",
+    "vitest": "^3.2.7"
+  }
+}
