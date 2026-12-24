@@ -1,16 +1,68 @@
-FROM node:22-alpine AS base
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
+# syntax=docker/dockerfile:1
+#
+# HunchLabs worker (BullMQ) image for the Cloud Run worker pool "worker" (asia-south1).
+# A worker pool has no HTTP endpoint and no request-based scaling: instances are set
+# manually (1 in staging and production at MVP).
+#
+# Build from the repository root (the context must be the repo root):
+#   docker build -f infra/deployment/Dockerfile.worker -t hunchlabs-worker .
+#
+# Works with BuildKit (CI) and the legacy builder (no cache mounts, --chmod or heredocs).
+
+ARG NODE_IMAGE=node:22-bookworm-slim
+
+# ---------------------------------------------------------------------------
+# base: Debian slim + OpenSSL (Prisma engines link against libssl) + pnpm via corepack
+# (kept identical to Dockerfile.api so the two builds share cached layers)
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS base
+ENV PNPM_HOME=/pnpm \
+    PATH=/pnpm:$PATH \
+    CI=true \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    CHECKPOINT_DISABLE=1 \
+    PRISMA_HIDE_UPDATE_MESSAGE=1
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
+WORKDIR /repo
 
+FROM base AS fetch
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch --frozen-lockfile
+
+# ---------------------------------------------------------------------------
+# build: install the worker's workspace graph offline, generate Prisma, compile
+# in topological order (tsconfig.base.json, tooling/ and packages/* all present).
+# ---------------------------------------------------------------------------
+FROM fetch AS build
+COPY . .
+RUN pnpm install --frozen-lockfile --offline --filter "@hunchlabs/worker..."
+RUN pnpm --filter @hunchlabs/database run db:generate
+RUN pnpm --filter "@hunchlabs/worker..." run build
+
+# Runtime bundle: production dependencies only, workspace packages copied in.
+RUN pnpm --filter @hunchlabs/worker --prod deploy --legacy /out/worker \
+ && test -f /out/worker/dist/main.js
+# Copy the generated Prisma client next to the deployed @prisma/client (see Dockerfile.api).
+RUN node /repo/infra/deployment/copy-prisma-client.cjs /repo/packages/database /out/worker/node_modules/@hunchlabs/database
+
+# ---------------------------------------------------------------------------
+# runtime: Cloud Run worker pool "worker"
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS runtime
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+ARG GIT_SHA=unknown
+ENV NODE_ENV=production \
+    GIT_SHA=${GIT_SHA} \
+    CHECKPOINT_DISABLE=1 \
+    PRISMA_HIDE_UPDATE_MESSAGE=1
 WORKDIR /app
-COPY pnpm-workspace.yaml package.json pnpm-lock.yaml* ./
-COPY apps/worker/package.json apps/worker/package.json
-COPY packages ./packages
-RUN pnpm install --frozen-lockfile --filter @hunchlabs/worker...
-
-COPY apps/worker apps/worker
-RUN pnpm --filter @hunchlabs/database db:generate
-RUN pnpm --filter @hunchlabs/worker build
-
-CMD ["node", "apps/worker/dist/main.js"]
+COPY --from=build /out/worker /app
+# Files stay root-owned (read-only for the app user); the process runs unprivileged.
+USER 1000:1000
+# main.ts closes BullMQ workers on SIGTERM (Cloud Run gives 10 s before SIGKILL).
+CMD ["node", "dist/main.js"]

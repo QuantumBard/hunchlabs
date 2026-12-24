@@ -1,0 +1,42 @@
+# Build context for infra/deployment/Dockerfile.* (context = repository root).
+# Keeps secrets, host-built artefacts and host node_modules out of every image.
+
+# Secrets and local env files: never sent to the Docker daemon.
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/service-account*.json
+**/*credentials*.json
+.firebaserc.local
+
+# VCS, editor and agent metadata
+.git
+.github
+.agents
+.vscode
+.idea
+**/.DS_Store
+
+# Dependencies and build outputs are rebuilt inside the image (host binaries are the wrong platform).
+**/node_modules
+.pnpm-store
+**/dist
+**/.next
+**/.next-e2e
+**/out
+**/.turbo
+**/*.tsbuildinfo
+**/coverage
+**/playwright-report
+**/test-results
+**/.apphosting
+**/firebase-debug*.log
+**/*.log
+
+# Not needed to build the API, worker or migrate images.
+docs
+infra/terraform
+infra/runbooks
+**/*.md

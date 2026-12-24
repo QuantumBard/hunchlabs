@@ -37,6 +37,71 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # ---------------------------------------------------------------------------
+  # Optional: the production images (Cloud Run api, worker pool, migrate job) run
+  # against the local postgres/redis above. Not started by default:
+  #   docker compose -f infra/docker-compose.yml --profile images up --build
+  # api listens on http://localhost:4080 (container port 8080, as on Cloud Run).
+  # Values from ../.env are passed through when the file exists; the DB/Redis
+  # URLs below override them so the containers reach the compose services.
+  # ---------------------------------------------------------------------------
+  migrate:
+    profiles: ["images"]
+    build:
+      context: ..
+      dockerfile: infra/deployment/Dockerfile.api
+      target: migrate
+    image: hunchlabs-migrate:local
+    environment:
+      DIRECT_URL: postgresql://hunchlabs:hunchlabs@postgres:5432/hunchlabs?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    profiles: ["images"]
+    build:
+      context: ..
+      dockerfile: infra/deployment/Dockerfile.api
+      target: runtime
+    image: hunchlabs-api:local
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      APP_ENV: local
+      DATABASE_URL: postgresql://hunchlabs:hunchlabs@postgres:5432/hunchlabs?schema=public
+      DIRECT_URL: postgresql://hunchlabs:hunchlabs@postgres:5432/hunchlabs?schema=public
+      REDIS_URL: redis://redis:6379
+      PORT: "8080"
+    ports:
+      - "4080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    profiles: ["images"]
+    build:
+      context: ..
+      dockerfile: infra/deployment/Dockerfile.worker
+    image: hunchlabs-worker:local
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      APP_ENV: local
+      DATABASE_URL: postgresql://hunchlabs:hunchlabs@postgres:5432/hunchlabs?schema=public
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   redis_data:

@@ -1,17 +1,103 @@
-FROM node:22-alpine AS base
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
+# syntax=docker/dockerfile:1
+#
+# HunchLabs API (NestJS) image for the Cloud Run service "api" (asia-south1),
+# plus the "migrate" target used by the Cloud Run job "migrate".
+#
+# Build from the repository root (the context must be the repo root):
+#   docker build -f infra/deployment/Dockerfile.api -t hunchlabs-api .
+#   docker build -f infra/deployment/Dockerfile.api --target migrate -t hunchlabs-migrate .
+#
+# Works with BuildKit (CI, docker/build-push-action) and the legacy builder (no
+# cache mounts, --chmod or heredocs are used on purpose).
+
+ARG NODE_IMAGE=node:22-bookworm-slim
+
+# ---------------------------------------------------------------------------
+# base: Debian slim + OpenSSL (Prisma engines link against libssl) + pnpm via corepack
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS base
+ENV PNPM_HOME=/pnpm \
+    PATH=/pnpm:$PATH \
+    CI=true \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    CHECKPOINT_DISABLE=1 \
+    PRISMA_HIDE_UPDATE_MESSAGE=1
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
+WORKDIR /repo
 
+# ---------------------------------------------------------------------------
+# fetch: download every locked package into the pnpm store. Keyed only on the
+# lockfile, so this layer is reused until dependencies change.
+# ---------------------------------------------------------------------------
+FROM base AS fetch
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch --frozen-lockfile
+
+# ---------------------------------------------------------------------------
+# build: install the api's workspace graph offline, generate Prisma, compile in
+# topological order, then produce self-contained output directories.
+# The whole (dockerignored) tree is copied so tsconfig.base.json, tooling/ and
+# packages/* are all present (package tsconfigs extend ../../tsconfig.base.json).
+# ---------------------------------------------------------------------------
+FROM fetch AS build
+COPY . .
+RUN pnpm install --frozen-lockfile --offline --filter "@hunchlabs/api..."
+RUN pnpm --filter @hunchlabs/database run db:generate
+RUN pnpm --filter "@hunchlabs/api..." run build
+
+# Runtime bundle: production dependencies only, workspace packages copied in.
+# --legacy: the workspace does not set inject-workspace-packages (pnpm 10 default).
+RUN pnpm --filter @hunchlabs/api --prod deploy --legacy /out/api \
+ && test -f /out/api/dist/main.js
+# The deploy step re-links node_modules, so copy the client generated above next to the
+# deployed @prisma/client (build and runtime share the base image, so the engine matches).
+RUN node /repo/infra/deployment/copy-prisma-client.cjs /repo/packages/database /out/api/node_modules/@hunchlabs/database
+
+# Migration bundle: the database package with its dev dependencies (Prisma CLI).
+# "prisma version" downloads the schema engine for this platform at build time,
+# so the job never fetches binaries at run time.
+RUN pnpm --filter @hunchlabs/database deploy --legacy /out/migrate \
+ && cd /out/migrate \
+ && node node_modules/prisma/build/index.js version \
+ && test -d prisma/migrations
+
+# ---------------------------------------------------------------------------
+# runtime-base: what both shipped targets share
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS runtime-base
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+# Baked in by CI (--build-arg GIT_SHA=$GITHUB_SHA); surfaced in logs and /v1/health if the app reads it.
+ARG GIT_SHA=unknown
+ENV NODE_ENV=production \
+    GIT_SHA=${GIT_SHA} \
+    CHECKPOINT_DISABLE=1 \
+    PRISMA_HIDE_UPDATE_MESSAGE=1
 WORKDIR /app
-COPY pnpm-workspace.yaml package.json pnpm-lock.yaml* ./
-COPY apps/api/package.json apps/api/package.json
-COPY packages ./packages
-RUN pnpm install --frozen-lockfile --filter @hunchlabs/api...
 
-COPY apps/api apps/api
-RUN pnpm --filter @hunchlabs/database db:generate
-RUN pnpm --filter @hunchlabs/api build
+# ---------------------------------------------------------------------------
+# migrate: Cloud Run job "migrate" -> prisma migrate deploy against DIRECT_URL
+# ---------------------------------------------------------------------------
+FROM runtime-base AS migrate
+COPY --from=build /out/migrate /app
+COPY infra/deployment/migrate.sh /usr/local/bin/hunchlabs-migrate
+RUN chmod 0755 /usr/local/bin/hunchlabs-migrate
+# Files stay root-owned (read-only for the app user); the process runs unprivileged.
+USER 1000:1000
+ENTRYPOINT ["/usr/local/bin/hunchlabs-migrate"]
+CMD ["deploy"]
 
-EXPOSE 4000
-CMD ["node", "apps/api/dist/main.js"]
+# ---------------------------------------------------------------------------
+# runtime (default target): Cloud Run service "api"
+# ---------------------------------------------------------------------------
+FROM runtime-base AS runtime
+ENV PORT=8080
+COPY --from=build /out/api /app
+USER 1000:1000
+EXPOSE 8080
+# Cloud Run injects PORT=8080; main.ts reads process.env.PORT.
+CMD ["node", "dist/main.js"]
