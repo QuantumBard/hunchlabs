@@ -1,17 +1,12 @@
 /**
- * Privacy-safe analytics event taxonomy.
- * Never send raw respondent answers, contact details, or PII to analytics.
+ * `@hunchlabs/analytics`: privacy-safe event taxonomy, validation and trackers (Plan 03 §9.2,
+ * Plan 01 §15.6). Ids and buckets only; never contact details, names, addresses or free text.
  */
-export type AnalyticsEvent =
-  | { name: 'workspace.created'; properties: { organisationId: string; source: string } }
-  | { name: 'project.created'; properties: { organisationId: string; projectId: string } }
-  | { name: 'campaign.draft_created'; properties: { campaignId: string; objective: string } }
-  | { name: 'campaign.submitted'; properties: { campaignId: string; sampleTarget: number } }
-  | { name: 'campaign.launched'; properties: { campaignId: string; recruitmentSource: string } }
-  | { name: 'response.submitted'; properties: { campaignId: string; durationBucket: string } }
-  | { name: 'report.ready'; properties: { campaignId: string; reportVersion: number } }
-  | { name: 'billing.checkout_succeeded'; properties: { organisationId: string; currency: string } };
-
-export interface AnalyticsTracker {
-  track(event: AnalyticsEvent): Promise<void>;
-}
+export * from './buckets.js';
+export * from './context.js';
+export * from './events.js';
+export * from './exposure.js';
+export * from './outbox.js';
+export * from './tracker.js';
+export * from './transports.js';
+export * from './validate.js';
