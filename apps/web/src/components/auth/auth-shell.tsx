@@ -17,7 +17,14 @@ function resolveInitialSlide(pathname: string | null): number {
   if (!pathname) return 0;
   if (pathname.startsWith('/auth/signup')) return 1;
   if (pathname.startsWith('/auth/invite')) return 3;
-  if (pathname.startsWith('/auth/verify') || pathname.startsWith('/auth/recover')) return 4;
+  if (
+    pathname.startsWith('/auth/verify') ||
+    pathname.startsWith('/auth/recover') ||
+    pathname.startsWith('/auth/reset') ||
+    pathname.startsWith('/auth/step-up')
+  ) {
+    return 4;
+  }
   return 0;
 }
 
@@ -66,7 +73,7 @@ export function AuthShell({ initialSlide, children }: AuthShellProps) {
 
       {/* Right Footer */}
       <footer className="order-4 lg:order-none lg:col-span-5 lg:col-start-8 lg:row-start-3 px-gutter-md md:px-gutter-xl pt-gutter-sm pb-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-sm text-center font-label text-label-sm text-muted">
-        <span>Protected by Supabase Auth · Demo mode active</span>
+        <span>Secure one-time-code sign-in · HunchLabs will never ask you for your code</span>
         <div className="flex items-center gap-gutter-md">
           <Link href="/legal#terms" className="hover:text-cloud">
             Terms

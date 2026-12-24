@@ -1,26 +1,33 @@
 'use client';
 
-import type { FormEvent } from 'react';
-import { useEffect, useState } from 'react';
+/**
+ * Unified "continue" form (Plan 01 §4.1, K-2): one field for an Indian mobile number or an email,
+ * a one-time code for both, `shouldCreateUser: true` on both tabs so the form never reveals
+ * whether an account exists. The create-account tab collects the unticked 18+/Terms consent;
+ * the verify page bootstraps with it right after the code is accepted.
+ */
+import type { FormEvent, ReactNode } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { Button, Card, CheckboxField, Input, OtpInput } from '@hunchlabs/ui';
-import { AuthAlert, AuthEntrySwitch } from '@/components/auth/auth-nav';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Button, Card, Input } from '@hunchlabs/ui';
+import { AuthAlert, AuthEntrySwitch, AuthNotice, AuthStepIndicator } from '@/components/auth/auth-nav';
+import { ConsentFields } from '@/components/auth/consent-fields';
 import { PasswordField } from '@/components/auth/password-field';
-import { useWorkspace } from '@/hooks/use-workspace';
-import {
-  deriveNameFromContact,
-  hasCompletedOnboardingForContact,
-  hasSellerAccountForContact,
-  isValidContact,
-} from '@/lib/auth-flow';
+import { captchaOption, isTurnstileEnabled, TurnstileWidget } from '@/components/auth/turnstile-widget';
+import { parseContact, savePendingVerification, type PendingConsent } from '@/lib/auth-flow';
+import { describeAuthError, sanitiseErrorCode } from '@/lib/session/auth-errors';
+import type { MarketingChoice } from '@/lib/session/bootstrap';
+import { continueHref, parseIntent, safeRedirectPath, withQuery } from '@/lib/session/post-auth-router';
+import { requireSupabase, useSession } from '@/lib/session/use-session';
+
+export type AuthMode = 'signin' | 'signup';
 
 export interface AuthViewProps {
-  onSwitchMode?: ((mode: 'signin' | 'signup') => void) | undefined;
+  onSwitchMode?: ((mode: AuthMode) => void) | undefined;
 }
 
-function GoogleMark() {
+export function GoogleMark() {
   return (
     <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
       <path
@@ -43,30 +50,7 @@ function GoogleMark() {
   );
 }
 
-function GoogleRedirectButton({
-  mode,
-  loading,
-  onClick,
-}: {
-  mode: 'signin' | 'signup';
-  loading: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      type="button"
-      variant="secondary"
-      loading={loading}
-      icon={<GoogleMark />}
-      onClick={onClick}
-      className="w-full"
-    >
-      {mode === 'signup' ? 'Sign up with Google' : 'Continue with Google'}
-    </Button>
-  );
-}
-
-function OrDivider() {
+export function OrDivider() {
   return (
     <div className="flex items-center gap-gutter-sm" aria-hidden="true">
       <div className="flex-1 h-px bg-slate" />
@@ -76,342 +60,278 @@ function OrDivider() {
   );
 }
 
-export function SignInView({ onSwitchMode }: AuthViewProps) {
+function ModeLink({
+  to,
+  query,
+  onSwitchMode,
+  children,
+}: {
+  to: AuthMode;
+  query: string;
+  onSwitchMode?: ((mode: AuthMode) => void) | undefined;
+  children: ReactNode;
+}) {
+  const className = 'text-accent-red hover:text-cloud font-label';
+  if (onSwitchMode) {
+    return (
+      <a
+        href={`#${to}`}
+        onClick={(event) => {
+          event.preventDefault();
+          window.history.replaceState(null, '', `#${to}`);
+          onSwitchMode(to);
+        }}
+        className={className}
+      >
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link href={`/auth/${to}${query ? `?${query}` : ''}`} className={className}>
+      {children}
+    </Link>
+  );
+}
+
+function hasMarketing(choice: MarketingChoice): boolean {
+  return Boolean(choice.email || choice.whatsapp || choice.sms);
+}
+
+export function ContinueForm({ mode, onSwitchMode }: { mode: AuthMode } & AuthViewProps) {
   const router = useRouter();
-  const { snapshot, signInDemo } = useWorkspace();
+  const searchParams = useSearchParams();
+  const { configured } = useSession();
+  const redirect = safeRedirectPath(searchParams.get('redirect'));
+  const intent = parseIntent(searchParams.get('intent'));
+  const errorCode = sanitiseErrorCode(searchParams.get('error'));
 
   const [contact, setContact] = useState('');
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [marketing, setMarketing] = useState<MarketingChoice>({});
+  const [usePassword, setUsePassword] = useState(false);
   const [password, setPassword] = useState('');
-  const [formError, setFormError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(errorCode ? describeAuthError(errorCode).message : null);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
 
-  function completeSignIn(emailOrPhone: string) {
-    const isSeller = hasSellerAccountForContact(emailOrPhone, snapshot);
-    if (!isSeller) {
-      signInDemo(deriveNameFromContact(emailOrPhone), emailOrPhone, {
-        accountType: 'BUYER',
-        enableBoth: false,
-      });
-      router.push('/studies');
+  const parsed = parseContact(contact);
+  const looksLikeEmail = contact.includes('@');
+  const passwordMode = mode === 'signin' && usePassword && looksLikeEmail;
+  const query = withQuery('', { redirect, intent: intent?.toLowerCase() }).replace(/^\?/, '');
+  const idPrefix = mode === 'signup' ? 'su' : 'si';
+
+  function startGoogle() {
+    router.push(
+      withQuery('/auth/google', {
+        redirect,
+        intent: intent?.toLowerCase(),
+        login_hint: parsed?.channel === 'email' ? parsed.value : null,
+      }),
+    );
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setConsentError(null);
+    if (!configured) {
+      setError(describeAuthError('auth_not_configured').message);
+      return;
+    }
+    if (!parsed) {
+      setError('Enter a 10-digit Indian mobile number or an email address.');
+      return;
+    }
+    if (mode === 'signup' && !ageConfirmed) {
+      setConsentError('Tick this box to confirm you’re 18 or older and agree to the Terms and Privacy Notice.');
+      return;
+    }
+    if (passwordMode && !password) {
+      setError('Enter your password, or use a one-time code instead.');
+      return;
+    }
+    if (isTurnstileEnabled() && !captchaToken) {
+      setError('Complete the security check first.');
       return;
     }
 
-    const onboarded = hasCompletedOnboardingForContact(emailOrPhone, snapshot);
-    signInDemo(deriveNameFromContact(emailOrPhone), emailOrPhone, {
-      accountType: 'SELLER',
-      enableBoth: true,
-      onboardingCompleted: onboarded,
-    });
-    router.push(onboarded ? '/workspace' : '/onboarding');
-  }
-
-  function handleGoogleRedirect() {
-    setFormError(null);
-    setGoogleLoading(true);
-    const params = new URLSearchParams({ flow: 'signin' });
-    const trimmed = contact.trim();
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      params.set('contact', trimmed);
-    }
-    router.push(`/auth/google?${params.toString()}`);
-  }
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!isValidContact(contact) || !password.trim()) {
-      setFormError('Enter a valid work email or +91 phone and your password.');
-      return;
-    }
-    setFormError(null);
     setLoading(true);
-    window.setTimeout(() => {
+    try {
+      const supabase = requireSupabase();
+      if (passwordMode && parsed.channel === 'email') {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: parsed.value,
+          password,
+          options: captchaOption(captchaToken),
+        });
+        if (signInError) throw signInError;
+        router.replace(continueHref({ redirect, intent }));
+        return;
+      }
+
+      const { error: otpError } =
+        parsed.channel === 'sms'
+          ? await supabase.auth.signInWithOtp({
+              phone: parsed.value,
+              options: { shouldCreateUser: true, channel: 'sms', ...captchaOption(captchaToken) },
+            })
+          : await supabase.auth.signInWithOtp({
+              email: parsed.value,
+              options: {
+                shouldCreateUser: true,
+                emailRedirectTo: `${window.location.origin}${withQuery('/auth/callback', {
+                  next: redirect,
+                  intent: intent?.toLowerCase(),
+                })}`,
+                ...captchaOption(captchaToken),
+              },
+            });
+      if (otpError) throw otpError;
+
+      const consent: PendingConsent | undefined =
+        mode === 'signup' ? { ageConfirmed: true, ...(hasMarketing(marketing) ? { marketing } : {}) } : undefined;
+      savePendingVerification({
+        contact: parsed.value,
+        channel: parsed.channel,
+        flow: mode,
+        ...(consent ? { consent } : {}),
+        ...(redirect ? { redirect } : {}),
+        ...(intent ? { intent } : {}),
+        sentAt: Date.now(),
+      });
+      router.push('/auth/verify');
+    } catch (submitError) {
+      setError(describeAuthError(submitError).message);
       setLoading(false);
-      completeSignIn(contact);
-    }, 250);
+      setCaptchaReset((value) => value + 1);
+    }
   }
 
   return (
     <>
-      <AuthEntrySwitch active="signin" onSelectMode={onSwitchMode} />
+      <AuthEntrySwitch active={mode} onSelectMode={onSwitchMode} query={query} />
 
-      <Card
-        variant="elevated"
-        redEdge
-        className="p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md"
-      >
+      <Card variant="elevated" redEdge className="p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
-          <h1 className="font-headline text-headline-md text-cloud">Sign in to HunchLabs</h1>
+          <h1 className="font-headline text-headline-md text-cloud">
+            {mode === 'signup' ? 'Create your account' : 'Sign in to HunchLabs'}
+          </h1>
           <p className="font-body text-body-md text-muted">
-            Access your pre-order reservations, escrow receipts, and seller batches.
+            {mode === 'signup'
+              ? 'One account to pre-order and to sell. We’ll text or email you a 6-digit code.'
+              : 'Use your mobile number or email. We’ll send you a 6-digit code.'}
           </p>
         </div>
 
-        <GoogleRedirectButton
-          mode="signin"
-          loading={googleLoading}
-          onClick={handleGoogleRedirect}
-        />
+        <AuthStepIndicator step={1} />
+
+        {!configured ? <AuthNotice message={describeAuthError('auth_not_configured').message} /> : null}
+
+        <Button type="button" variant="secondary" icon={<GoogleMark />} onClick={startGoogle} className="w-full">
+          Continue with Google
+        </Button>
 
         <OrDivider />
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md" noValidate>
           <Input
-            id="si-contact"
-            label="Work email or phone"
-            placeholder="you@company.com or +91 98765 43210"
+            id={`${idPrefix}-contact`}
+            name="contact"
+            label="Mobile number or email"
+            placeholder="98765 43210 or you@example.com"
             required
             autoComplete="username"
             value={contact}
-            onChange={(e) => setContact(e.target.value)}
+            onChange={(event) => setContact(event.target.value)}
+            hint="Indian mobile numbers (+91) only."
           />
 
-          <PasswordField
-            id="si-pass"
-            label="Password"
-            value={password}
-            onChange={setPassword}
-            autoComplete="current-password"
-            placeholder="Enter your password"
-            labelAction={
-              <Link
-                href="/auth/recover"
-                className="font-label text-label-sm text-accent-red hover:text-cloud transition-colors"
-              >
-                Forgot password?
-              </Link>
-            }
-          />
+          {passwordMode ? (
+            <PasswordField
+              id={`${idPrefix}-password`}
+              label="Password"
+              value={password}
+              onChange={setPassword}
+              autoComplete="current-password"
+              placeholder="Your password"
+              labelAction={
+                <Link
+                  href="/auth/recover"
+                  className="font-label text-label-sm text-accent-red hover:text-cloud transition-colors"
+                >
+                  Forgot password?
+                </Link>
+              }
+            />
+          ) : null}
 
-          <AuthAlert message={formError} />
+          {mode === 'signin' && looksLikeEmail ? (
+            <button
+              type="button"
+              onClick={() => setUsePassword((value) => !value)}
+              className="self-start font-label text-label-sm text-accent-red hover:text-cloud"
+            >
+              {usePassword ? 'Use a one-time code instead' : 'Use a password instead'}
+            </button>
+          ) : null}
 
-          <Button type="submit" loading={loading} className="w-full">
-            Sign in
+          {mode === 'signup' ? (
+            <ConsentFields
+              idPrefix={idPrefix}
+              ageConfirmed={ageConfirmed}
+              onAgeConfirmedChange={(next) => {
+                setAgeConfirmed(next);
+                if (next) setConsentError(null);
+              }}
+              marketing={marketing}
+              onMarketingChange={setMarketing}
+              error={consentError}
+            />
+          ) : null}
+
+          <TurnstileWidget onToken={setCaptchaToken} action={mode} resetSignal={captchaReset} />
+
+          <AuthAlert message={error} />
+
+          <Button type="submit" loading={loading} disabled={!configured} className="w-full">
+            {passwordMode ? 'Sign in' : 'Send code'}
           </Button>
 
-          <p className="text-center font-body text-body-md text-muted pt-gutter-xs border-t border-slate">
-            New to HunchLabs?{' '}
-            {onSwitchMode ? (
-              <a
-                href="#signup"
-                onClick={(e) => {
-                  e.preventDefault();
-                  window.history.replaceState(null, '', '#signup');
-                  onSwitchMode('signup');
-                }}
-                className="text-accent-red hover:text-cloud font-label"
-              >
-                Create account
-              </a>
+          <div className="flex flex-col items-center gap-gutter-xs pt-gutter-xs border-t border-slate font-body text-body-md text-muted text-center">
+            {mode === 'signin' ? (
+              <>
+                <span>
+                  New to HunchLabs?{' '}
+                  <ModeLink to="signup" query={query} onSwitchMode={onSwitchMode}>
+                    Create account
+                  </ModeLink>
+                </span>
+                <Link href="/auth/recover" className="font-label text-label-sm text-muted hover:text-cloud">
+                  Can’t sign in?
+                </Link>
+              </>
             ) : (
-              <Link href="/auth/signup" className="text-accent-red hover:text-cloud font-label">
-                Create account
-              </Link>
+              <span>
+                Already have an account?{' '}
+                <ModeLink to="signin" query={query} onSwitchMode={onSwitchMode}>
+                  Sign in
+                </ModeLink>
+              </span>
             )}
-          </p>
+          </div>
         </form>
       </Card>
     </>
   );
 }
 
+export function SignInView({ onSwitchMode }: AuthViewProps) {
+  return <ContinueForm mode="signin" onSwitchMode={onSwitchMode} />;
+}
+
 export function SignUpView({ onSwitchMode }: AuthViewProps) {
-  const router = useRouter();
-  const { signInDemo, notify } = useWorkspace();
-
-  const [contact, setContact] = useState('');
-  const [consent, setConsent] = useState(true);
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState('482910');
-  const [timer, setTimer] = useState(28);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
-
-  useEffect(() => {
-    if (!otpSent || timer <= 0) return;
-    const id = window.setInterval(() => setTimer((t) => Math.max(0, t - 1)), 1000);
-    return () => window.clearInterval(id);
-  }, [otpSent, timer]);
-
-  function handleGoogleSignUpRedirect() {
-    setFormError(null);
-    setGoogleLoading(true);
-    const params = new URLSearchParams({ flow: 'signup' });
-    const trimmedContact = contact.trim();
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedContact)) {
-      params.set('contact', trimmedContact);
-    }
-    router.push(`/auth/google?${params.toString()}`);
-  }
-
-  function handleSendOtp(e: FormEvent) {
-    e.preventDefault();
-    if (!isValidContact(contact) || !consent) {
-      setFormError('Please enter a valid email or +91 phone and accept Terms & Privacy.');
-      return;
-    }
-    setFormError(null);
-    setLoading(true);
-    window.setTimeout(() => {
-      setLoading(false);
-      setOtp('482910');
-      setTimer(28);
-      setOtpSent(true);
-      notify('Verification code sent.');
-    }, 250);
-  }
-
-  function handleVerifyOtp(e: FormEvent) {
-    e.preventDefault();
-    if (otp.length !== 6) {
-      setFormError('Please enter all 6 digits of your verification code.');
-      return;
-    }
-    setFormError(null);
-    setLoading(true);
-    window.setTimeout(() => {
-      setLoading(false);
-      const trimmedContact = contact.trim();
-      signInDemo(deriveNameFromContact(trimmedContact), trimmedContact, {
-        accountType: 'BUYER',
-        enableBoth: false,
-        onboardingCompleted: false,
-      });
-      router.push('/onboarding');
-    }, 250);
-  }
-
-  return (
-    <>
-      <AuthEntrySwitch active="signup" onSelectMode={onSwitchMode} />
-
-      <Card
-        variant="elevated"
-        redEdge
-        className="p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md"
-      >
-        <div className="flex flex-col gap-gutter-xs">
-          <h1 className="font-headline text-headline-md text-cloud">Create your account</h1>
-          <p className="font-body text-body-md text-muted">
-            Create one account, then choose Buyer or Seller during onboarding.
-          </p>
-        </div>
-
-        {!otpSent ? (
-          <>
-            <GoogleRedirectButton
-              mode="signup"
-              loading={googleLoading}
-              onClick={handleGoogleSignUpRedirect}
-            />
-
-            <OrDivider />
-
-            <form onSubmit={handleSendOtp} className="flex flex-col gap-gutter-md" noValidate>
-              <Input
-                id="su-contact"
-                label="Work email or Indian phone (+91)"
-                placeholder="you@company.com or +91 98765 43210"
-                required
-                autoComplete="username"
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-              />
-
-              <CheckboxField
-                id="su-consent"
-                checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
-                label={
-                  <span>
-                    I accept the{' '}
-                    <Link href="/legal#terms" className="text-accent-red underline">
-                      Terms of Service
-                    </Link>{' '}
-                    and{' '}
-                    <Link href="/legal#privacy" className="text-accent-red underline">
-                      Privacy Policy
-                    </Link>
-                    .
-                  </span>
-                }
-              />
-
-              <AuthAlert message={formError} />
-
-              <Button type="submit" loading={loading} className="w-full">
-                Send verification code
-              </Button>
-            </form>
-          </>
-        ) : (
-          <form onSubmit={handleVerifyOtp} className="flex flex-col gap-gutter-md" noValidate>
-            <p className="font-body text-body-md text-muted">
-              Enter the 6-digit code sent to{' '}
-              <strong className="text-cloud">{contact.trim()}</strong>.
-            </p>
-
-            <button
-              type="button"
-              onClick={() => {
-                setOtpSent(false);
-                setFormError(null);
-              }}
-              className="self-start inline-flex items-center gap-1 font-label text-label-sm text-accent-red hover:text-cloud"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Change email or phone</span>
-            </button>
-
-            <OtpInput value={otp} onChange={setOtp} />
-
-            <div className="flex items-center justify-between gap-gutter-xs font-label text-label-sm">
-              {timer > 0 ? (
-                <span className="text-muted tabular-nums">Resend available in {timer}s</span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTimer(28);
-                    notify('New verification code sent.');
-                  }}
-                  className="text-accent-red hover:text-cloud"
-                >
-                  Resend code
-                </button>
-              )}
-            </div>
-
-            <AuthAlert message={formError} />
-
-            <Button type="submit" loading={loading} className="w-full">
-              Verify &amp; continue
-            </Button>
-          </form>
-        )}
-
-        <p className="text-center font-body text-body-md text-muted pt-gutter-xs border-t border-slate">
-          Already have an account?{' '}
-          {onSwitchMode ? (
-            <a
-              href="#signin"
-              onClick={(e) => {
-                e.preventDefault();
-                window.history.replaceState(null, '', '#signin');
-                onSwitchMode('signin');
-              }}
-              className="text-accent-red hover:text-cloud font-label"
-            >
-              Sign in
-            </a>
-          ) : (
-            <Link href="/auth/signin" className="text-accent-red hover:text-cloud font-label">
-              Sign in
-            </Link>
-          )}
-        </p>
-      </Card>
-    </>
-  );
+  return <ContinueForm mode="signup" onSwitchMode={onSwitchMode} />;
 }

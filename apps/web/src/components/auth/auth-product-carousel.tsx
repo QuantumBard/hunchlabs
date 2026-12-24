@@ -22,7 +22,7 @@ export interface ProductSlide {
   description: string;
   image: string;
   imageAlt: string;
-  icon: 'vault' | 'dispatch' | 'ledger' | 'network' | 'security';
+  icon: 'goal' | 'dispatch' | 'ledger' | 'network' | 'security';
   chartTitle: string;
   chartBadge: string;
   ctaLabel: string;
@@ -32,98 +32,98 @@ export interface ProductSlide {
 
 const SLIDES: ReadonlyArray<ProductSlide> = [
   {
-    id: 'batch-capital',
-    eyebrow: 'Assured Batch Capital · Escrow',
-    title: 'Lock your batch capital before starting production.',
+    id: 'batch-goal',
+    eyebrow: 'Batch goal · All-or-nothing',
+    title: 'Set a batch goal before you start production.',
     description:
-      'Set pre-order values in INR and hold buyer commitments in escrow until 100% of your first-batch MOQ is covered.',
+      'Buyers pre-order at the pre-order price. Money is held by an RBI-authorised payment aggregator, not by HunchLabs. Automatic full refund if the goal isn’t met.',
     image: '/images/3d_validation_cube.jpg',
-    imageAlt: '3D obsidian and frosted glass batch protection cube with signal red core',
-    icon: 'vault',
-    chartTitle: 'Batch Capital (INR)',
-    chartBadge: '+24.6% · 87.4%',
-    ctaLabel: 'View case study',
-    ctaHref: '/examples',
+    imageAlt: '3D obsidian and frosted glass cube with a signal red core, representing a batch goal',
+    icon: 'goal',
+    chartTitle: 'Pre-orders vs batch goal',
+    chartBadge: '437 / 500 · 87%',
+    ctaLabel: 'See how it works',
+    ctaHref: '/how-it-works',
     metrics: [
-      { label: 'Target capital', value: '₹2,50,000' },
-      { label: 'Sample funded', value: '87.4%' },
-      { label: 'Unbacked debt', value: '₹0' },
+      { label: 'Batch goal', value: '500 units' },
+      { label: 'Pre-orders', value: '437' },
+      { label: 'If goal missed', value: 'Full refund' },
     ],
   },
   {
-    id: 'whole-order-dispatch',
-    eyebrow: 'Whole-Order Dispatch · Kora Foods Lab',
-    title: 'Ship consolidated cartons, never fragmented singles.',
+    id: 'ships-together',
+    eyebrow: 'Ships together · Sample batch',
+    title: 'Every pre-order in a batch ships together.',
     description:
-      'Group pre-order commitments across regional hubs and trigger factory runs only when unit economics pencil out.',
+      'Orders are grouped by delivery zone and dispatched once the goal is met and production is done, so buyers know exactly when to expect them.',
     image: '/images/3d_millet_pouch.jpg',
-    imageAlt: 'Sample product pouch for whole-order pre-order batch dispatch',
+    imageAlt: 'Sample product pouch from a pre-order batch',
     icon: 'dispatch',
-    chartTitle: 'Hub Carton Fill',
-    chartBadge: '445 / 500 Packs',
-    ctaLabel: 'Open product batch',
-    ctaHref: '/studies/study-millet-60g',
-    metrics: [
-      { label: 'Pre-order units', value: '445 / 500' },
-      { label: 'Pack price', value: '₹490' },
-      { label: 'Dispatch hubs', value: '4 Zones' },
-    ],
-  },
-  {
-    id: 'batch-ledgers',
-    eyebrow: 'Live Batch Ledgers · GST Ready',
-    title: 'Track demand velocity, receipts, and escrow releases.',
-    description:
-      'Inspect variant acceptance, automated buyer receipts, and 18% GST-compliant settlement from one calm workspace.',
-    image: '/images/3d_analytics_prism.jpg',
-    imageAlt: '3D obsidian and smoked glass batch analytics prism',
-    icon: 'ledger',
-    chartTitle: 'Tier & Variant Split',
-    chartBadge: '₹69,580 · 142 Lots',
-    ctaLabel: 'Inspect batch ledger',
+    chartTitle: 'Pre-orders by delivery zone',
+    chartBadge: '445 / 500 packs',
+    ctaLabel: 'Browse examples',
     ctaHref: '/examples',
     metrics: [
-      { label: 'GST billing', value: '18% Ready' },
-      { label: 'Receipt proof', value: 'Instant' },
-      { label: 'Audit log', value: 'Immutable' },
+      { label: 'Pre-orders', value: '445 / 500' },
+      { label: 'Pre-order price', value: '₹490' },
+      { label: 'Delivery zones', value: '4' },
     ],
   },
   {
-    id: 'buyer-network',
-    eyebrow: 'BYOA & Verified Buyers · Pan-India',
-    title: 'Bring your waitlist or tap verified pre-order cohorts.',
+    id: 'clear-pricing',
+    eyebrow: 'Clear pricing · GST',
+    title: 'Pre-orders, receipts and fees in one calm workspace.',
     description:
-      'Run BYOA pre-order batches at a ₹499 setup fee or expand reach using HunchLabs verified early-adopter panels.',
-    image: '/images/3d_audience_nodes.jpg',
-    imageAlt: 'Connected nodes representing regional buyer cohorts and distribution zones',
-    icon: 'network',
-    chartTitle: 'Cohort Conversion',
-    chartBadge: '51.7% Escrow Backed',
-    ctaLabel: 'Browse open products',
-    ctaHref: '/studies',
+      'GST as applicable to the product (set by the seller); 18% GST on HunchLabs’ fee. Every buyer gets an instant receipt.',
+    image: '/images/3d_analytics_prism.jpg',
+    imageAlt: '3D obsidian and smoked glass prism representing batch analytics',
+    icon: 'ledger',
+    chartTitle: 'Tier & variant split',
+    chartBadge: '142 pre-orders',
+    ctaLabel: 'View pricing',
+    ctaHref: '/pricing',
     metrics: [
-      { label: 'BYOA setup', value: '₹499' },
-      { label: 'Coverage', value: 'Pan-India' },
-      { label: 'Buyer escrow', value: '100% Backed' },
+      { label: 'Product GST', value: 'Set by seller' },
+      { label: 'GST on our fee', value: '18%' },
+      { label: 'Buyer receipt', value: 'Instant' },
     ],
   },
   {
-    id: 'tenant-security',
-    eyebrow: 'Session & Role Boundaries',
-    title: 'Protected workspaces with strict RBAC and OTP checks.',
+    id: 'your-audience',
+    eyebrow: 'Your audience · Pan-India',
+    title: 'Share your batch with the people who already follow you.',
     description:
-      'Every seller organisation enforces role-scoped permissions across Batch Managers, Analysts, and Escrow Approvers.',
+      'Share a link on WhatsApp, Instagram or email. Buyers see the batch goal, the pre-order price and when the batch ships.',
+    image: '/images/3d_audience_nodes.jpg',
+    imageAlt: 'Connected nodes representing buyers across India',
+    icon: 'network',
+    chartTitle: 'Share link funnel (sample)',
+    chartBadge: '445 pre-orders',
+    ctaLabel: 'Explore use cases',
+    ctaHref: '/use-cases',
+    metrics: [
+      { label: 'Share by', value: 'WhatsApp · QR' },
+      { label: 'Coverage', value: 'Pan-India' },
+      { label: 'Goal missed', value: 'Auto refund' },
+    ],
+  },
+  {
+    id: 'team-security',
+    eyebrow: 'Roles & sign-in security',
+    title: 'Protected workspaces with clear roles and one-time codes.',
+    description:
+      'Invite your team as Owner, Admin, Batch manager, Operations or Viewer. Each role sees only what it needs, and owners add an authenticator app.',
     image: '/images/3d_security_vault.jpg',
-    imageAlt: '3D security vault illustrating tenant and escrow boundary protection',
+    imageAlt: '3D security vault illustrating protected seller workspaces',
     icon: 'security',
-    chartTitle: 'OTP & RBAC Telemetry',
-    chartBadge: '99.98% · 142ms',
-    ctaLabel: 'Read case methodology',
+    chartTitle: 'Sign-in checks',
+    chartBadge: '6-digit codes',
+    ctaLabel: 'Read our methodology',
     ctaHref: '/methodology',
     metrics: [
-      { label: 'Verification', value: '6-digit OTP' },
-      { label: 'Role scope', value: 'RBAC' },
-      { label: 'Session guard', value: 'Supabase' },
+      { label: 'Sign-in', value: '6-digit code' },
+      { label: 'Roles', value: '5' },
+      { label: 'Owners', value: '2-step' },
     ],
   },
 ];
@@ -131,7 +131,7 @@ const SLIDES: ReadonlyArray<ProductSlide> = [
 function SlideIcon({ kind }: { kind: ProductSlide['icon'] }) {
   const cls = 'w-3.5 h-3.5 text-[#FF6B6B] shrink-0';
   switch (kind) {
-    case 'vault':
+    case 'goal':
       return <ShieldCheck className={cls} aria-hidden="true" />;
     case 'dispatch':
       return <PackageCheck className={cls} aria-hidden="true" />;
@@ -144,7 +144,7 @@ function SlideIcon({ kind }: { kind: ProductSlide['icon'] }) {
   }
 }
 
-function BatchCapitalChart() {
+function BatchGoalChart() {
   const gradientId = useId();
   const points = [
     { day: 'D1', x: 24, y: 66 },
@@ -162,10 +162,10 @@ function BatchCapitalChart() {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-title text-title-md text-[#F5F5F7] tabular-nums">₹2,18,500</span>
+        <span className="font-title text-title-md text-[#F5F5F7] tabular-nums">437 units</span>
         <span className="inline-flex items-center gap-1 rounded-full bg-[#2E7D32]/25 px-1.5 py-0.5 font-label text-[11px] text-[#4ADE80] tabular-nums">
           <TrendingUp className="w-3 h-3" aria-hidden="true" />
-          <span>87.4%</span>
+          <span>87% of goal</span>
         </span>
       </div>
 
@@ -173,7 +173,7 @@ function BatchCapitalChart() {
         viewBox="0 0 286 84"
         className="w-full h-auto overflow-visible"
         role="img"
-        aria-label="14-day cumulative batch capital chart reaching ₹2,18,500 out of ₹2,50,000 target"
+        aria-label="14-day cumulative pre-orders reaching 437 of a 500-unit batch goal"
       >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -195,10 +195,10 @@ function BatchCapitalChart() {
         <line x1="24" y1="72" x2="278" y2="72" stroke="rgba(255,255,255,0.16)" strokeWidth="1" />
 
         <text x="18" y="11" textAnchor="end" className="fill-[#FF6B6B] text-[8px]">
-          2.5L
+          500
         </text>
         <text x="18" y="74" textAnchor="end" className="fill-[#B7B9BE] text-[8px]">
-          ₹0
+          0
         </text>
 
         <path d={areaPath} fill={`url(#${gradientId})`} />
@@ -246,7 +246,7 @@ function DispatchHubsChart() {
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-title text-title-md text-[#F5F5F7] tabular-nums">445 / 500 packs</span>
-        <span className="font-label text-[11px] text-[#FF6B6B] tabular-nums">89% MOQ</span>
+        <span className="font-label text-[11px] text-[#FF6B6B] tabular-nums">89% of goal</span>
       </div>
       <div className="flex flex-col gap-1.5">
         {hubs.map((hub) => (
@@ -297,7 +297,7 @@ function BatchLedgersChart() {
           viewBox="0 0 54 54"
           className="w-14 h-14 -rotate-90"
           role="img"
-          aria-label="Variant A leads with 71% acceptance versus Variant B at 29%"
+          aria-label="Variant A has 71% of pre-orders, Variant B 29%"
         >
           <circle cx="27" cy="27" r={radius} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="6" />
           <circle
@@ -321,9 +321,9 @@ function BatchLedgersChart() {
 
 function CohortFunnelChart() {
   const stages = [
-    { label: 'Invited', count: '1,240', pct: 100 },
-    { label: 'Qualified', count: '860', pct: 69 },
-    { label: 'Escrow', count: '445', pct: 52 },
+    { label: 'Visited', count: '1,240', pct: 100 },
+    { label: 'Interested', count: '860', pct: 69 },
+    { label: 'Pre-ordered', count: '445', pct: 52 },
   ];
 
   const sparkline = 'M 2 22 L 22 18 L 42 19 L 62 12 L 82 9 L 102 4';
@@ -332,7 +332,7 @@ function CohortFunnelChart() {
     <div className="flex flex-col gap-1.5">
       {stages.map((stage) => (
         <div key={stage.label} className="flex items-center gap-2 font-label text-[11px]">
-          <span className="w-14 text-[#F5F5F7]">{stage.label}</span>
+          <span className="w-16 text-[#F5F5F7]">{stage.label}</span>
           <div className="flex-1 h-2 rounded-sm bg-white/10 overflow-hidden">
             <div className="h-full bg-[#C62828] rounded-sm" style={{ width: `${stage.pct}%` }} />
           </div>
@@ -363,14 +363,14 @@ function SecurityTelemetryChart() {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between font-label text-[11px]">
-        <span className="text-[#D0D2D8]">OTP p95</span>
-        <span className="text-[#F5F5F7] tabular-nums">142 ms · 0 breaches</span>
+        <span className="text-[#D0D2D8]">Code delivery (sample)</span>
+        <span className="text-[#F5F5F7] tabular-nums">SMS · email</span>
       </div>
       <svg
         viewBox="0 0 264 36"
         className="w-full h-9"
         role="img"
-        aria-label="24-hour OTP verification latency holding steady around 142 milliseconds"
+        aria-label="Sample chart of one-time-code sign-ins over 24 hours"
       >
         <line x1="6" y1="12" x2="258" y2="12" stroke="rgba(255,255,255,0.16)" strokeDasharray="3 3" />
         <path
@@ -384,24 +384,24 @@ function SecurityTelemetryChart() {
         <circle cx="258" cy="13" r="3" fill="#FF6B6B" />
       </svg>
       <div className="flex items-center justify-between font-label text-[10px] text-[#FF6B6B]">
-        <span>Batch Mgr · Scoped</span>
-        <span>Escrow · 2FA</span>
+        <span>Batch manager · Scoped</span>
+        <span>Owners · Authenticator app</span>
       </div>
     </div>
   );
 }
 
 const SLIDE_CHARTS: Record<ProductSlide['id'], () => ReactNode> = {
-  'batch-capital': () => <BatchCapitalChart />,
-  'whole-order-dispatch': () => <DispatchHubsChart />,
-  'batch-ledgers': () => <BatchLedgersChart />,
-  'buyer-network': () => <CohortFunnelChart />,
-  'tenant-security': () => <SecurityTelemetryChart />,
+  'batch-goal': () => <BatchGoalChart />,
+  'ships-together': () => <DispatchHubsChart />,
+  'clear-pricing': () => <BatchLedgersChart />,
+  'your-audience': () => <CohortFunnelChart />,
+  'team-security': () => <SecurityTelemetryChart />,
 };
 
 function renderSlideChart(id: string): ReactNode {
   const fn = SLIDE_CHARTS[id];
-  return fn ? fn() : <BatchCapitalChart />;
+  return fn ? fn() : <BatchGoalChart />;
 }
 
 export interface AuthProductCarouselProps {

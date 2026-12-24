@@ -1,4 +1,6 @@
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
+import { AuthCardFallback } from '@/components/auth/auth-card-fallback';
 import { AuthHashEntry } from '@/components/auth/auth-hash-entry';
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -9,6 +11,7 @@ const MODE_ROUTE_MAP: Record<string, string> = {
   otp: '/auth/verify',
   verify: '/auth/verify',
   recover: '/auth/recover',
+  reset: '/auth/reset',
   invite: '/auth/invite',
 };
 
@@ -36,5 +39,9 @@ export default async function AuthPage({
     redirect(qs ? `${target}?${qs}` : target);
   }
 
-  return <AuthHashEntry />;
+  return (
+    <Suspense fallback={<AuthCardFallback />}>
+      <AuthHashEntry />
+    </Suspense>
+  );
 }

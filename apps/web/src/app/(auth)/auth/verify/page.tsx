@@ -1,177 +1,138 @@
 'use client';
 
-import type { FormEvent } from 'react';
-import { useEffect, useState } from 'react';
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ShieldAlert } from 'lucide-react';
-import { Button, Card, OtpInput } from '@hunchlabs/ui';
-import { AuthAlert, AuthStepIndicator } from '@/components/auth/auth-nav';
-import { useWorkspace } from '@/hooks/use-workspace';
+import { Card } from '@hunchlabs/ui';
+import { AuthCardFallback } from '@/components/auth/auth-card-fallback';
+import { AuthStepIndicator } from '@/components/auth/auth-nav';
+import { OtpVerifyForm } from '@/components/auth/otp-verify-form';
+import { captchaOption } from '@/components/auth/turnstile-widget';
 import {
   clearPendingVerification,
-  readPendingVerification,
+  markCodeResent,
+  verifyTypeFor,
   type PendingVerification,
 } from '@/lib/auth-flow';
+import { ApiError } from '@/lib/session/api';
+import { bootstrapAccount, needsBootstrap } from '@/lib/session/bootstrap';
+import { continueHref, withQuery } from '@/lib/session/post-auth-router';
+import { loadMe, primeMe } from '@/lib/session/use-me';
+import { useIsClient, usePendingVerification } from '@/lib/session/use-pending-verification';
+import { getAccessToken, requireSupabase } from '@/lib/session/use-session';
 
-export default function VerifyOtpPage() {
+function backHref(pending: PendingVerification): string {
+  return withQuery(pending.flow === 'signup' ? '/auth/signup' : '/auth/signin', {
+    redirect: pending.redirect,
+    intent: pending.intent?.toLowerCase(),
+  });
+}
+
+function VerifyContent() {
   const router = useRouter();
-  const { signInDemo, notify } = useWorkspace();
+  const isClient = useIsClient();
+  const pending = usePendingVerification();
 
-  const [pending, setPending] = useState<PendingVerification | null>(null);
-  const [checkedSession, setCheckedSession] = useState(false);
-  const [otp, setOtp] = useState('482910');
-  const [timer, setTimer] = useState(28);
-  const [otpAlert, setOtpAlert] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  if (!isClient) return <AuthCardFallback />;
 
-  useEffect(() => {
-    queueMicrotask(() => {
-      setPending(readPendingVerification());
-      setCheckedSession(true);
-    });
-  }, []);
+  if (!pending || (pending.flow !== 'signin' && pending.flow !== 'signup')) {
+    return (
+      <Card variant="elevated" redEdge className="p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md">
+        <h1 className="font-headline text-headline-md text-cloud">Start again</h1>
+        <p className="font-body text-body-md text-muted">
+          {pending?.flow === 'recover'
+            ? 'Finish resetting your password on the reset page.'
+            : 'We couldn’t find a code request in this browser tab. Codes expire after a few minutes, so ask for a new one.'}
+        </p>
+        <Link
+          href={pending?.flow === 'recover' ? '/auth/reset' : '/auth/signin'}
+          className="self-start font-label text-label-sm text-accent-red hover:text-cloud"
+        >
+          {pending?.flow === 'recover' ? 'Go to password reset' : 'Back to sign in'}
+        </Link>
+      </Card>
+    );
+  }
 
-  useEffect(() => {
-    if (!pending || timer <= 0) return;
-    const id = window.setInterval(() => setTimer((t) => Math.max(0, t - 1)), 1000);
-    return () => window.clearInterval(id);
-  }, [pending, timer]);
+  const current = pending;
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!pending) return;
-    if (otp.length !== 6) {
-      setOtpAlert('Please enter all 6 digits of your verification code.');
-      return;
-    }
-    setOtpAlert(null);
-    setLoading(true);
-    window.setTimeout(() => {
-      setLoading(false);
-      clearPendingVerification();
-      if (pending.flow === 'recover') {
-        notify('Identity verified. You can now sign in.');
-        router.push('/auth/signin');
-        return;
+  async function handleResend(captchaToken: string | null) {
+    const supabase = requireSupabase();
+    const { error } =
+      current.channel === 'sms'
+        ? await supabase.auth.signInWithOtp({
+            phone: current.contact,
+            options: { shouldCreateUser: true, channel: 'sms', ...captchaOption(captchaToken) },
+          })
+        : await supabase.auth.signInWithOtp({
+            email: current.contact,
+            options: { shouldCreateUser: true, ...captchaOption(captchaToken) },
+          });
+    if (error) throw error;
+    markCodeResent();
+  }
+
+  async function handleVerified() {
+    const token = await getAccessToken();
+    if (!token) throw new ApiError({ status: 401, code: 'AUTH_REQUIRED', message: 'Sign in to continue.' });
+    if (current.consent) {
+      const me = await loadMe();
+      if (needsBootstrap(me)) {
+        const fresh = await bootstrapAccount(token, me, current.consent, {
+          surface: 'signup_form',
+          primaryIntent: current.intent ?? null,
+        });
+        primeMe(fresh);
       }
-      signInDemo(pending.name || 'HunchLabs Seller', pending.contact, {
-        accountType: 'BUYER',
-        enableBoth: false,
-        onboardingCompleted: false,
-      });
-      router.push('/onboarding');
-    }, 250);
+    }
+    const next = continueHref({ redirect: current.redirect ?? null, intent: current.intent ?? null });
+    clearPendingVerification();
+    router.replace(next);
   }
 
   return (
-    <Card
-      variant="elevated"
-      redEdge
-      className="p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-lg"
-    >
-      {!checkedSession ? (
-        <div className="py-gutter-xl text-center font-body text-body-md text-muted">
-          Checking verification session...
-        </div>
-      ) : !pending ? (
-        <div className="flex flex-col gap-gutter-md">
-          <span className="w-11 h-11 rounded-full bg-primary-container border border-accent-red/40 text-accent-red flex items-center justify-center">
-            <ShieldAlert className="w-5 h-5" aria-hidden="true" />
-          </span>
-          <div className="flex flex-col gap-gutter-xs">
-            <h1 className="font-headline text-headline-md text-cloud">
-              No active verification session
-            </h1>
-            <p className="font-body text-body-md text-muted">
-              OTP verification is only available after submitting your account details or requesting
-              a password recovery code.
-            </p>
-          </div>
-          <div className="flex flex-col gap-gutter-sm pt-gutter-xs">
-            <Link
-              href="/auth/signup"
-              className="inline-flex items-center justify-center min-h-11 rounded-full bg-dark-primary text-dark-on-primary px-gutter-lg py-2.5 font-label text-label-lg hover:bg-signal-red transition-colors"
-            >
-              Create buyer or seller account
-            </Link>
-            <Link
-              href="/auth/signin"
-              className="inline-flex items-center justify-center min-h-11 rounded-full border border-slate bg-carbon/80 text-cloud px-gutter-lg py-2.5 font-label text-label-lg hover:border-muted transition-colors"
-            >
-              Back to sign in
-            </Link>
-          </div>
-        </div>
+    <Card variant="elevated" redEdge className="p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md">
+      <div className="flex flex-col gap-gutter-xs">
+        <h1 className="font-headline text-headline-md text-cloud">
+          {current.channel === 'sms' ? 'Check your messages' : 'Check your email'}
+        </h1>
+        <p className="font-body text-body-md text-muted">
+          Codes expire after a few minutes. HunchLabs will never ask you to share this code.
+        </p>
+      </div>
+
+      <AuthStepIndicator step={2} />
+
+      <OtpVerifyForm
+        idPrefix="verify"
+        contact={current.contact}
+        type={verifyTypeFor(current.flow, current.channel)}
+        sentAt={current.sentAt}
+        onResend={handleResend}
+        onVerified={handleVerified}
+        onChangeContact={() => router.push(backHref(current))}
+      />
+
+      {current.channel === 'sms' ? (
+        <p className="font-body text-body-sm text-muted border-t border-slate pt-gutter-sm">
+          Not getting the SMS?{' '}
+          <Link href={backHref(current)} className="text-accent-red hover:text-cloud font-label">
+            Use your email instead
+          </Link>
+        </p>
       ) : (
-        <>
-          <AuthStepIndicator step={2} />
-
-          <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
-            <div className="flex flex-col gap-gutter-xs">
-              <h1 className="font-headline text-headline-md text-cloud">Verify your code</h1>
-              <p className="font-body text-body-md text-muted">
-                Enter the 6-digit code sent to{' '}
-                <strong className="text-cloud">{pending.contact}</strong>.
-              </p>
-            </div>
-
-            <Link
-              href={pending.flow === 'recover' ? '/auth/recover' : '/auth/signup'}
-              onClick={() => clearPendingVerification()}
-              className="self-start inline-flex items-center gap-1 font-label text-label-sm text-accent-red hover:text-cloud"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Change email or phone</span>
-            </Link>
-
-            <OtpInput value={otp} onChange={setOtp} />
-
-            <div className="flex flex-wrap items-center justify-between gap-gutter-xs font-label text-label-sm">
-              {timer > 0 ? (
-                <span className="text-muted tabular-nums">Resend available in {timer}s</span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTimer(28);
-                    notify('New verification code sent.');
-                  }}
-                  className="text-accent-red hover:text-cloud"
-                >
-                  Resend code
-                </button>
-              )}
-              <div className="flex gap-gutter-sm">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOtpAlert('Code expired (older than 10 minutes). Request a new OTP.')
-                  }
-                  className="text-muted hover:text-cloud"
-                >
-                  Test expired
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOtpAlert('Too many attempts. Please wait 60 seconds before retrying.')
-                  }
-                  className="text-muted hover:text-cloud"
-                >
-                  Test rate-limit
-                </button>
-              </div>
-            </div>
-
-            <AuthAlert message={otpAlert} />
-
-            <Button type="submit" loading={loading} className="w-full">
-              Verify &amp; continue
-            </Button>
-          </form>
-        </>
+        <p className="font-body text-body-sm text-muted border-t border-slate pt-gutter-sm">
+          Can’t find it? Check your spam or promotions folder.
+        </p>
       )}
     </Card>
+  );
+}
+
+export default function VerifyPage() {
+  return (
+    <Suspense fallback={<AuthCardFallback />}>
+      <VerifyContent />
+    </Suspense>
   );
 }

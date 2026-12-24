@@ -3,78 +3,54 @@ import Link from 'next/link';
 export interface AuthEntrySwitchProps {
   active: 'signin' | 'signup';
   onSelectMode?: ((mode: 'signin' | 'signup') => void) | undefined;
+  /** Query string (without `?`) carried between the two tabs, e.g. `redirect` and `intent`. */
+  query?: string | undefined;
 }
 
-export function AuthEntrySwitch({ active, onSelectMode }: AuthEntrySwitchProps) {
-  const baseClass =
-    'min-h-[38px] rounded-full flex items-center justify-center font-label text-label-sm transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-red';
+const TAB_BASE =
+  'min-h-[38px] rounded-full flex items-center justify-center font-label text-label-sm transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-red';
 
+function tabClass(selected: boolean): string {
+  return `${TAB_BASE} ${selected ? 'bg-dark-primary text-dark-on-primary' : 'text-muted hover:text-cloud'}`;
+}
+
+export function AuthEntrySwitch({ active, onSelectMode, query }: AuthEntrySwitchProps) {
   if (onSelectMode) {
     return (
-      <nav
-        aria-label="Account entry"
-        className="grid grid-cols-2 rounded-full bg-carbon border border-slate p-1 gap-1"
-      >
-        <a
-          href="#signin"
-          onClick={(e) => {
-            e.preventDefault();
-            window.history.replaceState(null, '', '#signin');
-            onSelectMode('signin');
-          }}
-          aria-current={active === 'signin' ? 'page' : undefined}
-          className={`${baseClass} ${
-            active === 'signin'
-              ? 'bg-dark-primary text-dark-on-primary'
-              : 'text-muted hover:text-cloud'
-          }`}
-        >
-          Sign in
-        </a>
-        <a
-          href="#signup"
-          onClick={(e) => {
-            e.preventDefault();
-            window.history.replaceState(null, '', '#signup');
-            onSelectMode('signup');
-          }}
-          aria-current={active === 'signup' ? 'page' : undefined}
-          className={`${baseClass} ${
-            active === 'signup'
-              ? 'bg-dark-primary text-dark-on-primary'
-              : 'text-muted hover:text-cloud'
-          }`}
-        >
-          Create account
-        </a>
+      <nav aria-label="Account entry" className="grid grid-cols-2 rounded-full bg-carbon border border-slate p-1 gap-1">
+        {(['signin', 'signup'] as const).map((mode) => (
+          <a
+            key={mode}
+            href={`#${mode}`}
+            onClick={(event) => {
+              event.preventDefault();
+              window.history.replaceState(null, '', `#${mode}`);
+              onSelectMode(mode);
+            }}
+            aria-current={active === mode ? 'page' : undefined}
+            className={tabClass(active === mode)}
+          >
+            {mode === 'signin' ? 'Sign in' : 'Create account'}
+          </a>
+        ))}
       </nav>
     );
   }
 
+  const suffix = query ? `?${query}` : '';
   return (
-    <nav
-      aria-label="Account entry"
-      className="grid grid-cols-2 rounded-full bg-carbon border border-slate p-1 gap-1"
-    >
+    <nav aria-label="Account entry" className="grid grid-cols-2 rounded-full bg-carbon border border-slate p-1 gap-1">
       <Link
-        href="/auth/signin"
+        href={`/auth/signin${suffix}`}
         aria-current={active === 'signin' ? 'page' : undefined}
-        className={`${baseClass} ${
-          active === 'signin'
-            ? 'bg-dark-primary text-dark-on-primary'
-            : 'text-muted hover:text-cloud'
-        }`}
+        className={tabClass(active === 'signin')}
       >
         Sign in
       </Link>
       <Link
-        href="/auth/signup"
+        href={`/auth/signup${suffix}`}
         aria-current={active === 'signup' ? 'page' : undefined}
-        className={`${baseClass} ${
-          active === 'signup'
-            ? 'bg-dark-primary text-dark-on-primary'
-            : 'text-muted hover:text-cloud'
-        }`}
+        className={tabClass(active === 'signup')}
       >
         Create account
       </Link>
@@ -82,38 +58,33 @@ export function AuthEntrySwitch({ active, onSelectMode }: AuthEntrySwitchProps) 
   );
 }
 
+const STEP_LABELS: Record<1 | 2, string> = { 1: 'Mobile or email', 2: 'Enter code' };
+
 export function AuthStepIndicator({ step }: { step: 1 | 2 }) {
   return (
-    <div className="flex items-center gap-gutter-sm" aria-label="Authentication progress">
-      <div className="flex items-center gap-gutter-xs">
-        <span
-          className={`w-6 h-6 rounded-full flex items-center justify-center font-label text-label-sm tabular-nums ${
-            step === 2
-              ? 'border border-accent-red bg-obsidian text-accent-red'
-              : 'bg-dark-primary text-dark-on-primary'
-          }`}
-        >
-          1
-        </span>
-        <span className={`font-label text-label-sm ${step === 1 ? 'text-cloud' : 'text-muted'}`}>
-          Credentials
-        </span>
-      </div>
-      <div className="flex-1 h-px bg-slate" />
-      <div className="flex items-center gap-gutter-xs">
-        <span
-          className={`w-6 h-6 rounded-full flex items-center justify-center font-label text-label-sm tabular-nums ${
-            step === 2
-              ? 'bg-dark-primary text-dark-on-primary'
-              : 'border border-slate bg-obsidian text-muted'
-          }`}
-        >
-          2
-        </span>
-        <span className={`font-label text-label-sm ${step === 2 ? 'text-cloud' : 'text-muted'}`}>
-          OTP Verify
-        </span>
-      </div>
+    <div className="flex items-center gap-gutter-sm" aria-label={`Step ${step} of 2: ${STEP_LABELS[step]}`}>
+      {([1, 2] as const).map((index) => (
+        <div key={index} className="contents">
+          {index === 2 ? <div className="flex-1 h-px bg-slate" aria-hidden="true" /> : null}
+          <div className="flex items-center gap-gutter-xs">
+            <span
+              aria-hidden="true"
+              className={`w-6 h-6 rounded-full flex items-center justify-center font-label text-label-sm tabular-nums ${
+                index === step
+                  ? 'bg-dark-primary text-dark-on-primary'
+                  : index < step
+                    ? 'border border-accent-red bg-obsidian text-accent-red'
+                    : 'border border-slate bg-obsidian text-muted'
+              }`}
+            >
+              {index}
+            </span>
+            <span className={`font-label text-label-sm ${index === step ? 'text-cloud' : 'text-muted'}`}>
+              {STEP_LABELS[index]}
+            </span>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -124,6 +95,20 @@ export function AuthAlert({ message }: { message: string | null }) {
     <div
       role="alert"
       className="rounded-sm bg-primary-container border border-error p-gutter-sm font-label text-label-sm text-on-primary-container"
+    >
+      {message}
+    </div>
+  );
+}
+
+/** Neutral status line (sent, saved, …). */
+export function AuthNotice({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="rounded-sm bg-obsidian border border-slate p-gutter-sm font-label text-label-sm text-cloud"
     >
       {message}
     </div>
