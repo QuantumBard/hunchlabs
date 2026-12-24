@@ -1,0 +1,9 @@
+{
+  "entity": "collection",
+  "count": 3,
+  "items": [
+    { "id": "trf_PzQxA0000000A", "entity": "transfer", "source": "pay_PzQx1AbCdEfGh", "recipient": "acc_SellerLinked01", "amount": 14700, "currency": "INR", "amount_reversed": 0, "notes": { "hl_tranche": "A" }, "on_hold": true, "on_hold_until": null, "status": "processed", "recipient_settlement_id": null, "created_at": 1766570461 },
+    { "id": "trf_PzQxB0000000B", "entity": "transfer", "source": "pay_PzQx1AbCdEfGh", "recipient": "acc_SellerLinked01", "amount": 29400, "currency": "INR", "amount_reversed": 0, "notes": { "hl_tranche": "B" }, "on_hold": true, "on_hold_until": null, "status": "processed", "recipient_settlement_id": null, "created_at": 1766570461 },
+    { "id": "trf_PzQxC0000000C", "entity": "transfer", "source": "pay_PzQx1AbCdEfGh", "recipient": "acc_SellerLinked01", "amount": 4900, "currency": "INR", "amount_reversed": 0, "notes": { "hl_tranche": "C" }, "on_hold": true, "on_hold_until": null, "status": "processed", "recipient_settlement_id": null, "created_at": 1766570461 }
+  ]
+}

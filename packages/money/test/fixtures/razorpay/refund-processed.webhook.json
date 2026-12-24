@@ -1,0 +1,23 @@
+{
+  "entity": "event",
+  "event": "refund.processed",
+  "contains": ["refund", "payment"],
+  "payload": {
+    "refund": {
+      "entity": {
+        "id": "rfnd_PzR00000001",
+        "entity": "refund",
+        "amount": 49000,
+        "currency": "INR",
+        "payment_id": "pay_PzQx1AbCdEfGh",
+        "notes": { "hl_refund_id": "4b9f6c1e-0000-4000-8000-000000000009" },
+        "receipt": "4b9f6c1e-0000-4000-8000-000000000009",
+        "acquirer_data": { "arn": "74836378239112345678901" },
+        "status": "processed",
+        "speed_processed": "normal",
+        "created_at": 1766656860
+      }
+    }
+  },
+  "created_at": 1766656870
+}

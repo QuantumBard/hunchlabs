@@ -1,0 +1,10 @@
+{
+  "entity": "event",
+  "event": "payment.dispute.created",
+  "contains": ["payment", "dispute"],
+  "payload": {
+    "payment": { "entity": { "id": "pay_PzQx1AbCdEfGh", "entity": "payment", "amount": 49000, "currency": "INR", "status": "captured", "order_id": "order_PzQw8b1sZr3Xyz", "captured": true, "created_at": 1766570460 } },
+    "dispute": { "entity": { "id": "disp_PzS0000001", "entity": "dispute", "payment_id": "pay_PzQx1AbCdEfGh", "amount": 49000, "currency": "INR", "reason_code": "goods_not_received", "respond_by": 1767261600, "status": "open", "phase": "chargeback", "created_at": 1766743200 } }
+  },
+  "created_at": 1766743205
+}

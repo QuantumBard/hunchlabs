@@ -1,0 +1,27 @@
+{
+  "entity": "event",
+  "account_id": "acc_PlatformRoot001",
+  "event": "payment.captured",
+  "contains": ["payment"],
+  "payload": {
+    "payment": {
+      "entity": {
+        "id": "pay_PzQx1AbCdEfGh",
+        "entity": "payment",
+        "amount": 49000,
+        "currency": "INR",
+        "status": "captured",
+        "order_id": "order_PzQw8b1sZr3Xyz",
+        "method": "upi",
+        "amount_refunded": 0,
+        "captured": true,
+        "vpa": "buyer@okaxis",
+        "fee": 980,
+        "tax": 150,
+        "error_code": null,
+        "created_at": 1766570460
+      }
+    }
+  },
+  "created_at": 1766570465
+}

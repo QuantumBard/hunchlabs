@@ -1,0 +1,13 @@
+{
+  "id": "order_PzQw8b1sZr3Xyz",
+  "entity": "order",
+  "amount": 49000,
+  "amount_paid": 0,
+  "amount_due": 49000,
+  "currency": "INR",
+  "receipt": "HL-PO-26-123456789",
+  "status": "created",
+  "attempts": 0,
+  "notes": { "preorderId": "7a1b2c3d-0000-4000-8000-000000000001" },
+  "created_at": 1766570400
+}

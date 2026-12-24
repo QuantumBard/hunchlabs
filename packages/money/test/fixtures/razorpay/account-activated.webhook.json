@@ -1,0 +1,7 @@
+{
+  "entity": "event",
+  "event": "account.activated",
+  "contains": ["account"],
+  "payload": { "account": { "entity": { "id": "acc_SellerLinked01", "type": "route", "status": "activated", "reference_id": "org-1" } } },
+  "created_at": 1766570000
+}
