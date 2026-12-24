@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Confirm your new HunchLabs e-mail address</title></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#18181b">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">Your 6-digit code expires in 10 minutes.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:24px 0">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;padding:32px">
+<tr><td style="font-size:18px;font-weight:700;letter-spacing:-0.01em;padding-bottom:24px">HunchLabs</td></tr>
+<tr><td style="font-size:15px;line-height:1.6"><h1 style="font-size:20px;margin:0 0 12px">Confirm the e-mail change</h1>
+<p style="margin:0">You asked to change the e-mail address on your HunchLabs account to {{ .NewEmail }}. Enter this code to confirm.</p>
+<p style="margin:24px 0;font-size:32px;font-weight:700;letter-spacing:0.3em;font-family:'SFMono-Regular',Menlo,Consolas,monospace">{{ .Token }}</p>
+<p style="margin:0;color:#52525b;font-size:13px">The code expires in 10 minutes. Never share it: HunchLabs staff will never ask for it. If you did not ask for this code, you can ignore this e-mail; nothing changes without it.</p></td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px">
+<tr><td style="font-size:12px;line-height:1.5;color:#71717a;padding:16px 8px;text-align:center">
+You received this e-mail because of an action on your HunchLabs account.<br>
+<a href="{{ .SiteURL }}/legal#terms" style="color:#71717a">Terms</a> · <a href="{{ .SiteURL }}/legal#privacy" style="color:#71717a">Privacy</a> · <a href="{{ .SiteURL }}/legal#grievance" style="color:#71717a">Grievance officer</a>
+</td></tr></table>
+</td></tr></table>
+</body></html>

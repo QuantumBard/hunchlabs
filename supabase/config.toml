@@ -1,0 +1,257 @@
+# Supabase CLI config for HunchLabs (CLI v2.122.1; reference:
+# https://supabase.com/docs/guides/local-development/cli/config).
+#
+# This file configures the LOCAL stack (`pnpm supabase:start`). Ports are 553xx so it can run next
+# to other local Supabase projects (the CLI default is 543xx).
+#
+# Hosted projects (Plan 01 §10.4, infra/README.md §3) differ from local in: Data API off, Turnstile
+# CAPTCHA on, Google provider on, custom SMTP (Resend), the Send SMS hook pointing at Cloud Run,
+# the `before_user_created` Postgres hook, project-wide rate limits (300/h prod, 50/h staging) and
+# NO test OTP numbers in production. CI runs `supabase config push` only when
+# `SUPABASE_CONFIG_PUSH_ENABLED=true`. Before enabling it, add `[remotes.<env>]` overrides with
+# the hosted values below this file's local defaults.
+#
+# Secrets come from `supabase/.env` (git-ignored, created by `pnpm supabase:setup`). Never commit
+# `supabase/.env` or `supabase/signing_keys.json`.
+
+project_id = "hunchlabs"
+
+[api]
+enabled = true
+port = 55321
+# Prisma is the only database client (Plan 01 §10.4: Data API off in hosted envs). Locally the
+# Data API exposes nothing of ours: app tables live in the Prisma database, not this one.
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+auto_expose_new_tables = false
+
+[api.tls]
+enabled = false
+
+[db]
+port = 55322
+shadow_port = 55320
+health_timeout = "2m"
+major_version = 17
+
+[db.pooler]
+enabled = false
+port = 55329
+pool_mode = "transaction"
+default_pool_size = 20
+max_client_conn = 100
+
+[db.migrations]
+# Schema is owned by Prisma (packages/database/prisma/migrations), not supabase/migrations.
+enabled = false
+schema_paths = []
+
+[db.seed]
+enabled = false
+sql_paths = []
+
+[realtime]
+enabled = false
+
+[studio]
+enabled = true
+port = 55323
+api_url = "http://127.0.0.1"
+openai_api_key = "env(OPENAI_API_KEY)"
+
+# Local mail catcher: auth emails (OTP codes, recovery) are viewable at http://127.0.0.1:55324.
+[local_smtp]
+enabled = true
+port = 55324
+# smtp_port = 55325
+# pop3_port = 55326
+
+[storage]
+# Private documents (KYC, supplier POs, spend proof) use Supabase Storage (Plan 02 §4.6).
+enabled = true
+file_size_limit = "25MiB"
+
+[storage.s3_protocol]
+enabled = false
+
+[storage.analytics]
+enabled = false
+max_namespaces = 5
+max_tables = 10
+max_catalogs = 2
+
+[storage.vector]
+enabled = false
+max_buckets = 10
+max_indexes = 5
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+# Local only: any port on localhost/127.0.0.1 (web 3000, admin 3001, Playwright 3100, test runs).
+# Hosted envs use the exact allow-list in Plan 01 §10.4.
+additional_redirect_urls = ["http://localhost:*/**", "http://127.0.0.1:*/**"]
+# Plan 01 §10.4: 15-minute access tokens.
+jwt_expiry = 900
+# ES256 signing key (Plan 01 §6.2: the API accepts asymmetric algorithms only).
+signing_keys_path = "./signing_keys.json"
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+enable_anonymous_sign_ins = false
+enable_manual_linking = true
+minimum_password_length = 10
+password_requirements = "letters_digits"
+
+[auth.rate_limit]
+# Relaxed for local end-to-end runs. Hosted values: Plan 01 §3.4.
+email_sent = 1000
+sms_sent = 1000
+anonymous_users = 30
+token_refresh = 150
+sign_in_sign_ups = 300
+token_verifications = 300
+web3 = 30
+
+# Hosted envs: Turnstile. Locally off, so automated runs need no CAPTCHA widget.
+# [auth.captcha]
+# enabled = true
+# provider = "turnstile"
+# secret = "env(SUPABASE_AUTH_CAPTCHA_SECRET)"
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+enable_confirmations = true
+secure_password_change = true
+# Plan 01 §3.4: 60 s resend cooldown, 6-digit code valid for 10 minutes.
+max_frequency = "60s"
+otp_length = 6
+otp_expiry = 600
+
+# Code-only Auth e-mails (Plan 01 T11): 6-digit {{ .Token }}, no sign-in links. Generated from
+# packages/email by `pnpm --filter @hunchlabs/email export:supabase-templates`; edit the source, not the HTML.
+[auth.email.template.confirmation]
+subject = "Your HunchLabs sign-up code"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.magic_link]
+subject = "Your HunchLabs sign-in code"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your new HunchLabs e-mail address"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.recovery]
+subject = "Your HunchLabs account recovery code"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.reauthentication]
+subject = "Confirm it’s you"
+content_path = "./supabase/templates/reauthentication.html"
+
+[auth.sms]
+enable_signup = true
+enable_confirmations = true
+# Not used while the Send SMS hook is on (the hook sends the DLT-registered template).
+template = "{{ .Code }} is your HunchLabs code. It expires in 5 minutes. Do not share it."
+max_frequency = "60s"
+
+# Test numbers: no SMS is sent and the code is fixed. Local and staging only, never production.
+[auth.sms.test_otp]
+919000000001 = "123456"
+919000000002 = "123456"
+919000000003 = "123456"
+919000000004 = "123456"
+
+[auth.sessions]
+# Plan 01 §10.4: no time-box, sign out after 90 days of inactivity.
+inactivity_timeout = "2160h"
+
+# Phone OTPs for non-test numbers go to the API's Send SMS hook (SMS_PROVIDER=mock logs the code).
+# The URI is the local API (`turbo run dev`, port 4000). The secret must equal the API's
+# SEND_SMS_HOOK_SECRET; `pnpm supabase:setup` generates both.
+[auth.hook.send_sms]
+enabled = true
+uri = "http://host.docker.internal:4000/v1/internal/auth-hooks/send-sms"
+secrets = "env(SUPABASE_AUTH_HOOK_SEND_SMS_SECRETS)"
+
+# Hosted envs: `auth_hooks.before_user_created` rejects non-+91 phones. A Prisma migration creates it
+# in the hosted database (app and auth share it there). Locally the app tables live in a separate
+# database, so the hook is off.
+# [auth.hook.before_user_created]
+# enabled = true
+# uri = "pg-functions://postgres/auth_hooks/before_user_created"
+
+# Inert placeholder. CLI 2.122 turns phone sign-in off unless a built-in SMS provider is enabled
+# (it ignores the Send SMS hook). Auth always prefers the hook, so Twilio is never called.
+[auth.sms.twilio]
+enabled = true
+account_sid = "local-placeholder"
+message_service_sid = "local-placeholder"
+auth_token = "local-placeholder"
+
+[auth.mfa]
+max_enrolled_factors = 10
+
+# Plan 01 §4.4: TOTP for sellers (before payouts/publishing) and all staff; phone MFA off.
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.mfa.phone]
+enroll_enabled = false
+verify_enabled = false
+otp_length = 6
+template = "Your code is {{ .Code }}"
+max_frequency = "5s"
+
+# Hosted envs: one Google OAuth client per environment. Locally off unless you have a client.
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+redirect_uri = ""
+url = ""
+# Required for local Google sign-in.
+skip_nonce_check = true
+email_optional = false
+
+[auth.web3.solana]
+enabled = false
+
+[auth.third_party.firebase]
+enabled = false
+
+[auth.third_party.auth0]
+enabled = false
+
+[auth.third_party.aws_cognito]
+enabled = false
+
+[auth.third_party.clerk]
+enabled = false
+
+[auth.oauth_server]
+enabled = false
+authorization_url_path = "/oauth/consent"
+allow_dynamic_registration = false
+
+[edge_runtime]
+enabled = false
+policy = "per_worker"
+inspector_port = 58083
+deno_version = 2
+
+[analytics]
+enabled = false
+port = 55327
+backend = "postgres"
+
+[experimental]
+s3_host = "env(S3_HOST)"
+s3_region = "env(S3_REGION)"
+s3_access_key = "env(S3_ACCESS_KEY)"
+s3_secret_key = "env(S3_SECRET_KEY)"
