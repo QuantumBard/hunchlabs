@@ -1,0 +1,31 @@
+{
+  "displayName": "OTP SMS spend spike (Send SMS hook)",
+  "documentation": {
+    "subject": "[HunchLabs] OTP SMS volume spike: possible SMS pumping",
+    "mimeType": "text/markdown",
+    "content": "Successful Supabase Send SMS hook calls (one per SMS sent through MSG91) in the last hour are above 2x the 7-day hourly average and above 20, or above the hard ceiling of 250/hour (just under Supabase's 300/hour project limit, which would otherwise stall sign-ups silently).\n\nRunbook: `infra/runbooks/sms-spend-alert.md` (Plan 01 §3.5, T18)."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Last hour > 2x the 7-day hourly average (and > 20)",
+      "conditionPrometheusQueryLanguage": {
+        "query": "(sum(increase(logging_googleapis_com:user_otp_sms_hook_ok{monitored_resource=\"cloud_run_revision\"}[1h])) > 2 * (sum(increase(logging_googleapis_com:user_otp_sms_hook_ok{monitored_resource=\"cloud_run_revision\"}[7d])) / 168)) and (sum(increase(logging_googleapis_com:user_otp_sms_hook_ok{monitored_resource=\"cloud_run_revision\"}[1h])) > 20)",
+        "duration": "0s",
+        "evaluationInterval": "300s"
+      }
+    },
+    {
+      "displayName": "Last hour above the hard ceiling (250 SMS)",
+      "conditionPrometheusQueryLanguage": {
+        "query": "sum(increase(logging_googleapis_com:user_otp_sms_hook_ok{monitored_resource=\"cloud_run_revision\"}[1h])) > 250",
+        "duration": "0s",
+        "evaluationInterval": "300s"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "autoClose": "86400s"
+  },
+  "severity": "CRITICAL"
+}

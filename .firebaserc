@@ -1,0 +1,18 @@
+{
+  "projects": {
+    "staging": "REPLACE_WITH_STAGING_PROJECT_ID",
+    "production": "REPLACE_WITH_PRODUCTION_PROJECT_ID"
+  },
+  "targets": {
+    "REPLACE_WITH_STAGING_PROJECT_ID": {
+      "hosting": {
+        "api": ["REPLACE_WITH_STAGING_API_SITE_ID"]
+      }
+    },
+    "REPLACE_WITH_PRODUCTION_PROJECT_ID": {
+      "hosting": {
+        "api": ["REPLACE_WITH_PRODUCTION_API_SITE_ID"]
+      }
+    }
+  }
+}

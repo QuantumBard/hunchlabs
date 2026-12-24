@@ -1,0 +1,33 @@
+{
+  "displayName": "api /v1/health uptime check failing",
+  "documentation": {
+    "subject": "[HunchLabs] api is down (uptime check)",
+    "mimeType": "text/markdown",
+    "content": "The uptime check on the Cloud Run api URL (/v1/health) fails from 2+ regions. Phone OTP, webhooks and the whole app depend on it.\n\nRunbook: `infra/runbooks/incident-response.md`, `infra/runbooks/rollback.md`."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Uptime check failing from at least 2 regions",
+      "conditionThreshold": {
+        "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND metric.label.check_id=\"UPTIME_CHECK_ID\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "300s",
+            "perSeriesAligner": "ALIGN_NEXT_OLDER",
+            "crossSeriesReducer": "REDUCE_COUNT_FALSE",
+            "groupByFields": ["resource.label.host"]
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 1,
+        "duration": "300s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "autoClose": "3600s"
+  },
+  "severity": "CRITICAL"
+}

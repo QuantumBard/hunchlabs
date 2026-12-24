@@ -1,0 +1,68 @@
+# App Hosting overlay for backend "web" whose environment name is "staging"
+# (Firebase project = the staging GCP project). Merged over apphosting.yaml.
+#
+# Every REPLACE_WITH_* placeholder must be replaced before the first deploy; the deploy
+# workflows refuse to run while any remain (infra/scripts/check-placeholders.sh).
+
+runConfig:
+  minInstances: 0
+  maxInstances: 2
+
+env:
+  - variable: NEXT_PUBLIC_APP_ENV
+    value: staging
+    availability:
+      - BUILD
+      - RUNTIME
+  # Server-side environment name. robots.txt/sitemap only allow indexing when APP_ENV=production,
+  # read at request time (apps/web/src/app/(marketing)/_lib/seo.ts).
+  - variable: APP_ENV
+    value: staging
+    availability:
+      - RUNTIME
+  - variable: APP_BASE_URL
+    value: https://staging.REPLACE_WITH_DOMAIN
+    availability:
+      - BUILD
+      - RUNTIME
+  # Supabase project hunchlabs-staging (ap-south-1). Staging uses the default *.supabase.co URL.
+  - variable: NEXT_PUBLIC_SUPABASE_URL
+    value: https://REPLACE_WITH_STAGING_SUPABASE_REF.supabase.co
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+    value: sb_publishable_REPLACE_WITH_STAGING_PUBLISHABLE_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+  # Browser + SSR traffic goes through the Hosting site api.staging.<domain> (Hosting -> Cloud Run rewrite).
+  - variable: NEXT_PUBLIC_API_BASE_URL
+    value: https://api.staging.REPLACE_WITH_DOMAIN
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_TURNSTILE_SITE_KEY
+    value: REPLACE_WITH_STAGING_TURNSTILE_SITE_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+  # Server-side calls from SSR (Singapore) straight to the Cloud Run service (Mumbai), skipping
+  # the Hosting hop. URL format: https://api-<project-number>.asia-south1.run.app
+  - variable: API_INTERNAL_BASE_URL
+    value: https://api-REPLACE_WITH_STAGING_PROJECT_NUMBER.asia-south1.run.app
+    availability:
+      - RUNTIME
+  # PostHog (Plan 01 §15.6) waits for founder decision D-10. Uncomment when approved:
+  # - variable: NEXT_PUBLIC_POSTHOG_KEY
+  #   value: phc_REPLACE_WITH_STAGING_POSTHOG_PROJECT_KEY
+  #   availability:
+  #     - BUILD
+  #     - RUNTIME
+  # Enable together with the key. BUILD is required: next.config.ts registers the /ingest proxy
+  # rewrite at build time. Use the PostHog project's region host.
+  # - variable: NEXT_PUBLIC_POSTHOG_HOST
+  #   value: https://eu.i.posthog.com
+  #   availability:
+  #     - BUILD
+  #     - RUNTIME

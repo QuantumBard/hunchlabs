@@ -1,0 +1,185 @@
+name: Deploy production
+
+# Manual (or release tag) deploy of a commit that already succeeded on staging. The GitHub
+# Environment "production" must have required reviewers, so the job waits for approval before
+# it can mint GCP credentials (the WIF provider only trusts jobs in that environment).
+#
+# Images are NOT rebuilt: the api/worker/migrate images that ran in staging are copied by digest
+# into the production registry (infra/scripts/promote-images.sh) and deployed by digest.
+# App Hosting rebuilds web/admin from the same commit with the production overlay.
+# Migrations must be expand/contract (backward compatible with the running api), see
+# infra/runbooks/deploy.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit SHA to promote (must have a successful "Deploy staging" run)
+        required: true
+        type: string
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  FIREBASE_TOOLS_VERSION: "16.0.1"
+  CHECKPOINT_DISABLE: "1"
+
+jobs:
+  deploy:
+    name: Deploy to production
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: production
+      url: ${{ vars.WEB_URL }}
+    env:
+      APP_ENV: production
+      GIT_SHA: ${{ inputs.sha || github.sha }}
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'asia-south1' }}
+      SOURCE_IMAGE_REGISTRY: ${{ vars.SOURCE_IMAGE_REGISTRY }}
+      TARGET_IMAGE_REGISTRY: ${{ vars.GCP_REGION || 'asia-south1' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY || 'hunchlabs' }}
+      CLOUD_RUN_API_SERVICE: ${{ vars.CLOUD_RUN_API_SERVICE || 'api' }}
+      CLOUD_RUN_WORKER_POOL: ${{ vars.CLOUD_RUN_WORKER_POOL || 'worker' }}
+      CLOUD_RUN_MIGRATE_JOB: ${{ vars.CLOUD_RUN_MIGRATE_JOB || 'migrate' }}
+      API_RUNTIME_SERVICE_ACCOUNT: ${{ vars.API_RUNTIME_SERVICE_ACCOUNT }}
+      WORKER_RUNTIME_SERVICE_ACCOUNT: ${{ vars.WORKER_RUNTIME_SERVICE_ACCOUNT }}
+      MIGRATE_RUNTIME_SERVICE_ACCOUNT: ${{ vars.MIGRATE_RUNTIME_SERVICE_ACCOUNT }}
+      # Production keeps one warm api instance: the Supabase Send SMS hook must answer within 5 s.
+      API_MIN_INSTANCES: ${{ vars.API_MIN_INSTANCES || '1' }}
+      API_MAX_INSTANCES: ${{ vars.API_MAX_INSTANCES || '10' }}
+      WORKER_INSTANCES: ${{ vars.WORKER_INSTANCES || '1' }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS }}
+      STAFF_EMAIL_DOMAINS: ${{ vars.STAFF_EMAIL_DOMAINS }}
+      APP_BASE_URL: ${{ vars.WEB_URL }}
+      ADMIN_BASE_URL: ${{ vars.ADMIN_URL }}
+      API_BASE_URL: ${{ vars.API_PUBLIC_URL }}
+      LOG_LEVEL: ${{ vars.LOG_LEVEL }}
+
+    steps:
+      - name: Checkout the commit being promoted
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.GIT_SHA }}
+          fetch-depth: 0
+
+      - name: Preflight (commit on main, staging succeeded, config present, no placeholders)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GIT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40-char commit sha (got '$GIT_SHA')"; exit 1; }
+          git merge-base --is-ancestor "$GIT_SHA" origin/main || { echo "::error::$GIT_SHA is not on main"; exit 1; }
+          ok="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-staging.yml --commit "$GIT_SHA" \
+                 --status success --limit 1 --json databaseId --jq 'length')"
+          [[ "$ok" == "1" ]] || { echo "::error::no successful 'Deploy staging' run for $GIT_SHA; deploy it to staging first"; exit 1; }
+          for v in GCP_PROJECT_ID SOURCE_IMAGE_REGISTRY SUPABASE_URL ALLOWED_ORIGINS STAFF_EMAIL_DOMAINS; do
+            [[ -n "${!v}" ]] || { echo "::error::GitHub Environment variable $v is not set for production"; exit 1; }
+          done
+          bash infra/scripts/check-placeholders.sh production
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Docker credentials for Artifact Registry
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Setup crane
+        uses: imjasonh/setup-crane@v0.4
+
+      - name: Promote staging images by digest
+        id: images
+        run: bash infra/scripts/promote-images.sh "$GIT_SHA"
+
+      - name: Run database migrations (Cloud Run job)
+        run: bash infra/scripts/cloudrun-deploy.sh migrate "${{ steps.images.outputs.migrate_image }}"
+
+      - name: Deploy api (Cloud Run service)
+        id: api
+        run: bash infra/scripts/cloudrun-deploy.sh api "${{ steps.images.outputs.api_image }}"
+
+      - name: Deploy worker (Cloud Run worker pool)
+        run: bash infra/scripts/cloudrun-deploy.sh worker "${{ steps.images.outputs.worker_image }}"
+
+      - name: Setup Node.js (firebase-tools)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Write .firebaserc for production
+        env:
+          FIREBASE_HOSTING_API_SITE: ${{ vars.FIREBASE_HOSTING_API_SITE }}
+        run: bash infra/scripts/write-firebaserc.sh production
+
+      - name: Check App Hosting backends exist (created once by hand, infra/README.md)
+        run: |
+          npx --yes "firebase-tools@${FIREBASE_TOOLS_VERSION}" apphosting:backends:list --project "$GCP_PROJECT_ID" --json > "$RUNNER_TEMP/backends.json"
+          for b in web admin; do
+            loc="$(jq -r --arg b "$b" '.result[]?.name | split("/") | select(.[5] == $b) | .[3]' "$RUNNER_TEMP/backends.json")"
+            [[ -n "$loc" ]] || { echo "::error::App Hosting backend '$b' does not exist in $GCP_PROJECT_ID"; exit 1; }
+            [[ "$loc" == "asia-southeast1" ]] || echo "::warning::backend '$b' is in $loc, expected asia-southeast1"
+          done
+
+      - name: Deploy web and admin (App Hosting, local source)
+        run: npx --yes "firebase-tools@${FIREBASE_TOOLS_VERSION}" deploy --only apphosting:web,apphosting:admin --project "$GCP_PROJECT_ID" --non-interactive
+
+      - name: Deploy api.<domain> (Firebase Hosting site, rewrite to Cloud Run)
+        run: npx --yes "firebase-tools@${FIREBASE_TOOLS_VERSION}" deploy --only hosting:api --project "$GCP_PROJECT_ID" --non-interactive --message "git ${GIT_SHA}"
+
+      - name: Push Supabase auth config (opt-in)
+        if: vars.SUPABASE_CONFIG_PUSH_ENABLED == 'true' && hashFiles('supabase/config.toml') != ''
+        uses: supabase/setup-cli@v1
+        with:
+          version: ${{ vars.SUPABASE_CLI_VERSION || 'latest' }}
+
+      - name: supabase config push
+        if: vars.SUPABASE_CONFIG_PUSH_ENABLED == 'true' && hashFiles('supabase/config.toml') != ''
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID: ${{ secrets.SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID }}
+          SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET: ${{ secrets.SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET }}
+          SUPABASE_AUTH_SMTP_PASS: ${{ secrets.SUPABASE_AUTH_SMTP_PASS }}
+          SUPABASE_AUTH_HOOK_SEND_SMS_SECRETS: ${{ secrets.SUPABASE_AUTH_HOOK_SEND_SMS_SECRETS }}
+          SUPABASE_AUTH_CAPTCHA_SECRET: ${{ secrets.SUPABASE_AUTH_CAPTCHA_SECRET }}
+        run: supabase config push --project-ref "$SUPABASE_PROJECT_REF"
+
+      - name: Smoke tests
+        env:
+          API_RUN_URL: ${{ steps.api.outputs.api_run_url }}
+          API_PUBLIC_URL: ${{ vars.API_PUBLIC_URL }}
+          WEB_URL: ${{ vars.WEB_URL }}
+          ADMIN_URL: ${{ vars.ADMIN_URL }}
+          EXPECT_GIT_SHA: ${{ env.GIT_SHA }}
+        run: bash infra/scripts/smoke.sh
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Production deploy of \`${GIT_SHA}\`"
+            echo ""
+            echo "| Unit | Image (same digest as staging) |"
+            echo "|---|---|"
+            echo "| api | \`${{ steps.images.outputs.api_image }}\` |"
+            echo "| worker | \`${{ steps.images.outputs.worker_image }}\` |"
+            echo "| migrate | \`${{ steps.images.outputs.migrate_image }}\` |"
+            echo ""
+            echo "Rollback: infra/runbooks/rollback.md"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,48 @@
+# App Hosting overlay for backend "admin" whose environment name is "production".
+# Merged over apphosting.yaml. Replace every REPLACE_WITH_* before the first deploy
+# (the deploy workflows refuse to run while any remain).
+
+runConfig:
+  minInstances: 0
+  maxInstances: 2
+
+env:
+  - variable: NEXT_PUBLIC_APP_ENV
+    value: production
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: ADMIN_BASE_URL
+    value: https://admin.REPLACE_WITH_DOMAIN
+    availability:
+      - BUILD
+      - RUNTIME
+  # Switch together with apps/web and the API's SUPABASE_URL when auth.<domain> goes live.
+  - variable: NEXT_PUBLIC_SUPABASE_URL
+    value: https://REPLACE_WITH_PRODUCTION_SUPABASE_REF.supabase.co
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+    value: sb_publishable_REPLACE_WITH_PRODUCTION_PUBLISHABLE_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_API_BASE_URL
+    value: https://api.REPLACE_WITH_DOMAIN
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_TURNSTILE_SITE_KEY
+    value: REPLACE_WITH_PRODUCTION_TURNSTILE_SITE_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: API_INTERNAL_BASE_URL
+    value: https://api-REPLACE_WITH_PRODUCTION_PROJECT_NUMBER.asia-south1.run.app
+    availability:
+      - RUNTIME
+  - variable: STAFF_EMAIL_DOMAINS
+    value: REPLACE_WITH_WORKSPACE_DOMAIN
+    availability:
+      - RUNTIME

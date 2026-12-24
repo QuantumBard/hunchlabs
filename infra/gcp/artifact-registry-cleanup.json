@@ -1,0 +1,12 @@
+[
+  {
+    "name": "keep-30-newest",
+    "action": { "type": "Keep" },
+    "mostRecentVersions": { "keepCount": 30 }
+  },
+  {
+    "name": "delete-older-than-90-days",
+    "action": { "type": "Delete" },
+    "condition": { "olderThan": "90d" }
+  }
+]

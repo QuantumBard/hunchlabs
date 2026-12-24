@@ -1,0 +1,28 @@
+# Firebase App Hosting: backend "admin" (root dir apps/admin, region asia-southeast1).
+#
+# Base settings for every environment; the backend's environment name selects the overlay
+# (staging -> apphosting.staging.yaml, production -> apphosting.production.yaml).
+# Same rules as apps/web/apphosting.yaml: NEXT_PUBLIC_* are public values only; any server-only
+# secret is a `secret:` reference to Cloud Secret Manager, never a `value:`.
+#   firebase apphosting:secrets:grantaccess NAME --backend admin --project <project-id>
+#
+# The admin console is staff-only (Google Workspace + TOTP, Plan 01 §7.3). It is never cached
+# publicly and stays scaled to zero; a cold start on the first staff visit is acceptable.
+
+runConfig:
+  cpu: 1
+  memoryMiB: 512
+  concurrency: 80
+  minInstances: 0
+  maxInstances: 2
+
+env:
+  - variable: NEXT_TELEMETRY_DISABLED
+    value: "1"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: TURBO_TELEMETRY_DISABLED
+    value: "1"
+    availability:
+      - BUILD

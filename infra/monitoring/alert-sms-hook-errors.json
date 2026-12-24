@@ -1,0 +1,23 @@
+{
+  "displayName": "Send SMS hook errors (phone OTP failing)",
+  "documentation": {
+    "subject": "[HunchLabs] Send SMS hook returning 5xx: phone OTP sign-in is failing",
+    "mimeType": "text/markdown",
+    "content": "The api answered the Supabase Send SMS hook with 5xx more than 5 times in 10 minutes (MSG91 down, breaker open, cold starts, or a bad deploy). Buyers cannot get phone OTPs; the UI falls back to email OTP.\n\nRunbook: `infra/runbooks/sms-spend-alert.md` section \"Hook errors\", then `infra/runbooks/incident-response.md`."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "More than 5 hook 5xx in 10 minutes",
+      "conditionPrometheusQueryLanguage": {
+        "query": "sum(increase(logging_googleapis_com:user_otp_sms_hook_errors{monitored_resource=\"cloud_run_revision\"}[10m])) > 5",
+        "duration": "0s",
+        "evaluationInterval": "60s"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "autoClose": "3600s"
+  },
+  "severity": "CRITICAL"
+}

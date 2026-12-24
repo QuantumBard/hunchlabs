@@ -1,0 +1,70 @@
+# App Hosting overlay for backend "web" whose environment name is "production"
+# (Firebase project = the production GCP project, environment type Production).
+# Merged over apphosting.yaml.
+#
+# Every REPLACE_WITH_* placeholder must be replaced before the first deploy; the deploy
+# workflows refuse to run while any remain (infra/scripts/check-placeholders.sh).
+
+runConfig:
+  # One warm instance: SSR for app pages must not cold-start (Plan 01 §10.1).
+  minInstances: 1
+  maxInstances: 10
+
+env:
+  - variable: NEXT_PUBLIC_APP_ENV
+    value: production
+    availability:
+      - BUILD
+      - RUNTIME
+  # Server-side environment name. robots.txt/sitemap only allow indexing when APP_ENV=production,
+  # read at request time (apps/web/src/app/(marketing)/_lib/seo.ts).
+  - variable: APP_ENV
+    value: production
+    availability:
+      - RUNTIME
+  - variable: APP_BASE_URL
+    value: https://REPLACE_WITH_DOMAIN
+    availability:
+      - BUILD
+      - RUNTIME
+  # Supabase project hunchlabs-prod (ap-south-1). Start on https://<ref>.supabase.co; when the
+  # custom domain auth.<domain> is activated (Plan 01 §13A.2 P1) switch this value AND the API's
+  # SUPABASE_URL together. The @supabase/ssr cookie name is derived from this host, so the switch
+  # signs every user out once; the JWT `iss` also changes (spike S-5).
+  - variable: NEXT_PUBLIC_SUPABASE_URL
+    value: https://REPLACE_WITH_PRODUCTION_SUPABASE_REF.supabase.co
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+    value: sb_publishable_REPLACE_WITH_PRODUCTION_PUBLISHABLE_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_API_BASE_URL
+    value: https://api.REPLACE_WITH_DOMAIN
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_TURNSTILE_SITE_KEY
+    value: REPLACE_WITH_PRODUCTION_TURNSTILE_SITE_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: API_INTERNAL_BASE_URL
+    value: https://api-REPLACE_WITH_PRODUCTION_PROJECT_NUMBER.asia-south1.run.app
+    availability:
+      - RUNTIME
+  # PostHog (Plan 01 §15.6) waits for founder decision D-10. Uncomment when approved:
+  # - variable: NEXT_PUBLIC_POSTHOG_KEY
+  #   value: phc_REPLACE_WITH_PRODUCTION_POSTHOG_PROJECT_KEY
+  #   availability:
+  #     - BUILD
+  #     - RUNTIME
+  # Enable together with the key. BUILD is required: next.config.ts registers the /ingest proxy
+  # rewrite at build time. Use the PostHog project's region host.
+  # - variable: NEXT_PUBLIC_POSTHOG_HOST
+  #   value: https://eu.i.posthog.com
+  #   availability:
+  #     - BUILD
+  #     - RUNTIME

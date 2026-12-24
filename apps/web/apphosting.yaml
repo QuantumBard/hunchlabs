@@ -1,0 +1,42 @@
+# Firebase App Hosting: backend "web" (root dir apps/web, region asia-southeast1).
+#
+# This base file applies to every environment. The backend's environment name
+# (console > App Hosting > web > Settings > Environment) selects one overlay:
+#   staging    -> apphosting.staging.yaml
+#   production -> apphosting.production.yaml
+# Overlay env entries replace base entries with the same `variable`; runConfig keys merge.
+#
+# Rules (Plan 01 §10.6):
+#   - NEXT_PUBLIC_* values are public by design and are inlined into the browser bundle
+#     at build time, so they need BUILD and RUNTIME availability. Values live in the
+#     per-env overlays, never secrets.
+#   - Never put a secret behind a NEXT_PUBLIC_ name. A server-only secret is referenced
+#     with `secret:` (Cloud Secret Manager short name, optionally NAME@version) and never
+#     with `value:`. Grant the backend first:
+#       firebase apphosting:secrets:grantaccess NAME --backend web --project <project-id>
+#   - Deploys are CLI-driven from CI (firebase deploy --only apphosting:web); the GitHub
+#     auto-rollout integration stays disconnected so migrate -> api -> worker -> web order holds.
+
+runConfig:
+  cpu: 1
+  memoryMiB: 512
+  concurrency: 80
+  minInstances: 0
+  maxInstances: 2
+
+env:
+  - variable: NEXT_TELEMETRY_DISABLED
+    value: "1"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: TURBO_TELEMETRY_DISABLED
+    value: "1"
+    availability:
+      - BUILD
+
+  # Example of a server-only secret (kept commented until one is needed):
+  # - variable: SOME_SERVER_ONLY_TOKEN
+  #   secret: SOME_SERVER_ONLY_TOKEN
+  #   availability:
+  #     - RUNTIME

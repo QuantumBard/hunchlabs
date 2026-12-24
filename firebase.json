@@ -1,0 +1,75 @@
+{
+  "apphosting": [
+    {
+      "backendId": "web",
+      "rootDir": "apps/web",
+      "alwaysDeployFromSource": true,
+      "ignore": [
+        ".git",
+        ".github",
+        ".agents",
+        ".pnpm-store",
+        "node_modules",
+        ".turbo",
+        ".next",
+        ".next-e2e",
+        ".apphosting",
+        "dist",
+        "coverage",
+        "playwright-report",
+        "test-results",
+        "*.tsbuildinfo",
+        ".env",
+        ".env.*",
+        "docs",
+        "infra",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ]
+    },
+    {
+      "backendId": "admin",
+      "rootDir": "apps/admin",
+      "alwaysDeployFromSource": true,
+      "ignore": [
+        ".git",
+        ".github",
+        ".agents",
+        ".pnpm-store",
+        "node_modules",
+        ".turbo",
+        ".next",
+        ".next-e2e",
+        ".apphosting",
+        "dist",
+        "coverage",
+        "playwright-report",
+        "test-results",
+        "*.tsbuildinfo",
+        ".env",
+        ".env.*",
+        "docs",
+        "infra",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ]
+    }
+  ],
+  "hosting": [
+    {
+      "target": "api",
+      "public": "infra/firebase/hosting-api/public",
+      "ignore": ["**/.*", "**/node_modules/**"],
+      "rewrites": [
+        {
+          "source": "**",
+          "run": {
+            "serviceId": "api",
+            "region": "asia-south1",
+            "pinTag": false
+          }
+        }
+      ]
+    }
+  ]
+}
