@@ -1,15 +1,51 @@
 name: CI
 
+# Pull requests and pushes to main. A successful run on main triggers deploy-staging.yml.
+# Plan 01 §10.7 / T6. Jobs:
+#   verify    lint, typecheck, unit/contract tests, build (unchanged steps, now with env set)
+#   database  Supabase Postgres service: migrate deploy on an empty DB, drift check,
+#             db-security-check (RLS on + no anon/authenticated grants), DB integration tests
+#   e2e       local Supabase stack (supabase start) + Playwright; runs once supabase/config.toml exists
+#   images    builds the api, migrate and worker images (no push) so Dockerfile breakage fails the PR
+#   infra     actionlint, shellcheck, compose config, App Hosting / Firebase config lint
+
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  CHECKPOINT_DISABLE: "1"
+  PRISMA_HIDE_UPDATE_MESSAGE: "1"
+  # prisma validate/generate resolve env("DATABASE_URL")/env("DIRECT_URL"); jobs with a real
+  # database override these.
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?schema=public
+  DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres?schema=public
 
 jobs:
   verify:
     name: Lint, Typecheck, Tests & Boundaries
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # Public placeholder config so Next.js builds that validate env at build time succeed.
+      # Turnstile 1x00000000000000000000AA is Cloudflare's documented always-pass test site key.
+      NEXT_PUBLIC_APP_ENV: ci
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:4000
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
 
     steps:
       - name: Checkout
@@ -47,3 +83,288 @@ jobs:
 
       - name: Build affected packages and apps
         run: pnpm build
+
+  database:
+    name: Migrations, Drift & DB Security
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        # Supabase's own Postgres image, same major as hosted projects (17). It ships the anon,
+        # authenticated, service_role and supabase_auth_admin roles and the auth schema, so the
+        # grants/revokes in our migrations replay exactly as on Supabase. Keep the tag in step
+        # with the Supabase CLI's local image.
+        image: public.ecr.aws/supabase/postgres:17.12.0.009
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres?schema=public
+      # libpq rejects Prisma's ?schema= parameter, so psql gets its own URL.
+      PSQL_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      REDIS_URL: redis://localhost:6379
+      NODE_ENV: test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Apply all migrations to an empty database
+        run: pnpm db:migrate:deploy
+
+      - name: Migration drift check (schema.prisma vs migration history)
+        run: bash infra/ci/migration-check.sh
+
+      - name: DB security check (RLS on, no anon/authenticated grants)
+        run: psql "$PSQL_URL" -v ON_ERROR_STOP=1 -f infra/ci/db-security-check.sql
+
+      - name: DB integration tests
+        # Packages opt in with a "test:integration" script (turbo task); none yet means a no-op.
+        run: pnpm exec turbo run test:integration
+
+  e2e:
+    name: E2E (local Supabase stack)
+    runs-on: ubuntu-latest
+    needs: [verify]
+    timeout-minutes: 35
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      NODE_ENV: test
+      # Supabase CLI default local ports (supabase/config.toml can change them; keep in step).
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres?schema=public
+      PSQL_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+      REDIS_URL: redis://127.0.0.1:6379
+      NEXT_PUBLIC_APP_ENV: ci
+      NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:4000
+      API_INTERNAL_BASE_URL: http://127.0.0.1:4000
+      # Cloudflare Turnstile always-pass test keys.
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect local Supabase config
+        id: stack
+        run: |
+          if [ -f supabase/config.toml ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=E2E skipped::supabase/config.toml is not in the repo yet (Plan 01 T2/T3); this job is a no-op until it is."
+          fi
+
+      - name: Setup pnpm
+        if: steps.stack.outputs.enabled == 'true'
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        if: steps.stack.outputs.enabled == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Supabase CLI
+        if: steps.stack.outputs.enabled == 'true'
+        uses: supabase/setup-cli@v1
+        with:
+          version: ${{ vars.SUPABASE_CLI_VERSION || 'latest' }}
+
+      - name: Install dependencies
+        if: steps.stack.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Start local Supabase (db, auth, gateway, mail catcher)
+        id: supabase
+        if: steps.stack.outputs.enabled == 'true'
+        run: |
+          supabase start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector,postgres-meta,supavisor
+          bash infra/ci/supabase-env.sh >> "$GITHUB_OUTPUT"
+
+      - name: Migrate, drift check and security check on the local stack
+        if: steps.stack.outputs.enabled == 'true'
+        run: |
+          pnpm db:generate
+          pnpm db:migrate:deploy
+          bash infra/ci/migration-check.sh
+          psql "$PSQL_URL" -v ON_ERROR_STOP=1 -f infra/ci/db-security-check.sql
+
+      - name: Build api and its dependencies
+        if: steps.stack.outputs.enabled == 'true'
+        run: pnpm exec turbo run build --filter=@hunchlabs/api
+
+      - name: Start api in the background
+        if: steps.stack.outputs.enabled == 'true'
+        env:
+          PORT: "4000"
+          SUPABASE_URL: ${{ steps.supabase.outputs.api_url }}
+          SUPABASE_SECRET_KEY: ${{ steps.supabase.outputs.secret_key }}
+          ALLOWED_ORIGINS: http://127.0.0.1:3100,http://localhost:3100
+          STAFF_EMAIL_DOMAINS: example.com
+          # Test-only values, never used outside CI.
+          SEND_SMS_HOOK_SECRET: v1,whsec_dGVzdC1vbmx5LXNlbmQtc21zLWhvb2stc2VjcmV0
+          ENCRYPTION_KEY: dGVzdC1vbmx5LWVuY3J5cHRpb24ta2V5LTMyLWJ5dGVzIQ==
+        run: |
+          nohup node apps/api/dist/main.js > "$RUNNER_TEMP/api.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4000/v1/health > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/api.log"
+          exit 1
+
+      - name: Install Playwright browser
+        if: steps.stack.outputs.enabled == 'true'
+        run: pnpm --filter @hunchlabs/web exec playwright install --with-deps chromium
+
+      - name: Playwright e2e (apps/web)
+        if: steps.stack.outputs.enabled == 'true'
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ steps.supabase.outputs.api_url }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ steps.supabase.outputs.publishable_key }}
+          SUPABASE_URL: ${{ steps.supabase.outputs.api_url }}
+          SUPABASE_MAILPIT_URL: ${{ steps.supabase.outputs.mailpit_url }}
+        run: pnpm exec turbo run test:e2e --filter=@hunchlabs/web
+
+      - name: Upload Playwright report and api log
+        if: failure() && steps.stack.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+            ${{ runner.temp }}/api.log
+          retention-days: 7
+
+  images:
+    name: Container Images (api, migrate, worker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build api image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/deployment/Dockerfile.api
+          target: runtime
+          platforms: linux/amd64
+          build-args: GIT_SHA=${{ github.sha }}
+          tags: hunchlabs-api:ci
+          load: true
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Build migrate image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/deployment/Dockerfile.api
+          target: migrate
+          platforms: linux/amd64
+          build-args: GIT_SHA=${{ github.sha }}
+          tags: hunchlabs-migrate:ci
+          load: true
+          cache-from: type=gha,scope=api
+
+      - name: Build worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/deployment/Dockerfile.worker
+          platforms: linux/amd64
+          build-args: GIT_SHA=${{ github.sha }}
+          tags: hunchlabs-worker:ci
+          load: true
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=worker
+
+      - name: Image sanity (non-root user, Prisma client and engine resolvable)
+        run: bash infra/ci/image-sanity.sh hunchlabs-api:ci hunchlabs-worker:ci hunchlabs-migrate:ci
+
+  infra:
+    name: Infra Config Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: actionlint (GitHub workflows)
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
+
+      - name: shellcheck (infra scripts)
+        run: shellcheck infra/scripts/*.sh infra/ci/*.sh infra/deployment/*.sh
+
+      - name: docker compose config
+        run: docker compose -f infra/docker-compose.yml config --quiet
+
+      - name: Firebase config parses
+        run: |
+          jq empty firebase.json
+          jq empty .firebaserc
+          jq -e '.hosting[] | select(.target == "api") | .rewrites[0].run | .serviceId == "api" and .region == "asia-south1"' firebase.json
+
+      - name: App Hosting config lint
+        run: |
+          dir="$RUNNER_TEMP/apphosting"
+          mkdir -p "$dir"
+          for f in apps/*/apphosting*.yaml; do
+            yq -o=json '.' "$f" > "$dir/$(echo "$f" | tr / _).json"
+          done
+          node infra/ci/check-apphosting.mjs "$dir"/apps_*.json
