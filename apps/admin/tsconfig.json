@@ -1,10 +1,12 @@
 {
   "extends": "@hunchlabs/config/tsconfig/nextjs.json",
   "include": [
+    ".next-walkthrough/types/**/*.ts",
+    ".next/types/**/*.ts",
     "next-env.d.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
-    ".next/types/**/*.ts"
+    ".next-lead-check/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
@@ -13,7 +15,9 @@
     "allowJs": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": [
+        "./src/*"
+      ]
     }
   }
 }
