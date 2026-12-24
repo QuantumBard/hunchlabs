@@ -16,13 +16,9 @@ const ROUTES = [
   '/auth/recover',
   '/auth/invite',
   '/onboarding',
-  '/workspace/kora-foods-lab',
-  '/workspace/kora-foods-lab/projects',
-  '/workspace/kora-foods-lab/campaigns/new',
-  '/workspace/kora-foods-lab/reports',
-  '/workspace/kora-foods-lab/billing',
-  '/workspace/kora-foods-lab/team',
-  '/studies',
+  '/workspace',
+  '/workspace/new',
+  '/orders',
 ];
 
 test.describe('HunchLabs Responsive & Core Flow Smoke Tests', () => {
@@ -36,103 +32,38 @@ test.describe('HunchLabs Responsive & Core Flow Smoke Tests', () => {
     });
   }
 
-  test('completes sign-up -> OTP -> seller onboarding -> create project -> campaign draft', async ({
-    page,
-  }) => {
-    await page.goto('/auth?mode=signup', { waitUntil: 'networkidle' });
-    await expect(page).toHaveURL(/\/auth\/signup/);
-    await expect(page.locator('#su-contact')).toHaveValue('');
-    await page.fill('#su-contact', 'riya@korafoods.in');
-    await page.click('button[type="submit"]');
-    await expect(page.getByText(/Enter the 6-digit code sent to/)).toBeVisible();
-    await page.click('button[type="submit"]');
-    await expect(page.getByRole('heading', { name: 'How will you use HunchLabs?' })).toBeVisible();
-    await page.getByRole('button', { name: /^Seller/ }).click();
-    await expect(page.getByRole('heading', { name: 'Your role & intent' })).toBeVisible();
-
-    for (let i = 0; i < 4; i++) {
-      await page.click('button:has-text("Continue")');
-    }
-    await page.click('button:has-text("Complete setup")');
-    await expect(page.getByRole('heading', { name: 'Your workspace is ready' })).toBeVisible();
-    await page.click('button:has-text("Go to dashboard")');
-    await expect(page).toHaveURL(/\/workspace\//);
-  });
-
-  test('guards /auth/verify when no pending session exists and keeps flows on separate routes', async ({
-    page,
-  }) => {
+  test('guards /auth/verify when no code was requested and keeps flows on separate routes', async ({ page }) => {
     await page.goto('/auth/verify', { waitUntil: 'networkidle' });
-    await expect(
-      page.getByRole('heading', { name: 'No active verification session' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Start again' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/auth/signin');
 
     await page.goto('/auth/signin', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Sign in to HunchLabs' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Verify OTP' })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Invite' })).toHaveCount(0);
 
-    await page.click('a:has-text("Forgot password?")');
+    await page.getByRole('link', { name: 'Can’t sign in?' }).click();
     await expect(page).toHaveURL(/\/auth\/recover/);
-    await expect(page.getByRole('heading', { name: 'Recover your account' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Can’t sign in?' })).toBeVisible();
   });
 
-  test('supports buyer and seller onboarding after unified signup, and buyer/seller signin routing', async ({
-    page,
-  }) => {
+  // Real sign-up, OTP and onboarding need an auth stack: they live in tests/auth.spec.ts.
+  test('uses one sign-up form and code-first sign-in, with nothing pre-ticked', async ({ page }) => {
     await page.goto('/auth/signup', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
     await expect(page.getByRole('radiogroup', { name: 'Account type' })).toHaveCount(0);
-    await page.fill('#su-contact', 'priya@example.in');
-    await page.click('button[type="submit"]');
-    await expect(page.getByText(/Enter the 6-digit code sent to/)).toBeVisible();
-    await page.click('button[type="submit"]');
-    await expect(page.getByRole('heading', { name: 'How will you use HunchLabs?' })).toBeVisible();
-    await page.getByRole('button', { name: /^Buyer/ }).click();
-    await expect(page.getByRole('heading', { name: 'Your buyer profile' })).toBeVisible();
-    await page.click('button:has-text("Continue")');
-    await page.click('button:has-text("Continue")');
-    await page.click('button:has-text("Complete setup")');
-    await expect(page.getByRole('heading', { name: 'Your buyer profile is ready' })).toBeVisible();
-    await page.getByRole('button', { name: 'Explore studies' }).click();
-    await expect(page).toHaveURL(/\/studies/);
-
-    await page.click('a:has-text("Become a Seller")');
-    await expect(page).toHaveURL(/\/onboarding\?from=buyer/);
-    await page.getByRole('button', { name: /^Seller/ }).click();
-    await expect(page.getByRole('heading', { name: 'Your role & intent' })).toBeVisible();
+    await expect(page.locator('#su-contact')).toHaveValue('');
+    await expect(page.getByRole('checkbox', { name: /I am 18 or older/ })).not.toBeChecked();
+    await expect(page.getByRole('button', { name: 'Send code' })).toBeVisible();
 
     await page.goto('/auth/signin', { waitUntil: 'networkidle' });
     await expect(page.locator('#si-contact')).toHaveValue('');
     await expect(page.getByRole('radiogroup', { name: 'Sign in portal' })).toHaveCount(0);
+    await expect(page.locator('#si-password')).toHaveCount(0);
     await page.fill('#si-contact', 'priya@example.in');
-    await page.fill('#si-pass', 'StrongPass123');
-    await page.click('button[type="submit"]');
-    await expect(page).toHaveURL(/\/studies/);
-
-    // When a seller account is present for the contact, sign-in defaults to Seller workspace
-    await page.goto('/auth/signin', { waitUntil: 'networkidle' });
-    await page.fill('#si-contact', 'aarav@korafoods.in');
-    await page.fill('#si-pass', 'StrongPass123');
-    await page.click('button[type="submit"]');
-    await expect(page).toHaveURL(/\/workspace\//);
-  });
-
-  test('completes buyer pre-order flow with escrow terms and receipt', async ({ page }) => {
-    await page.goto('/studies/study-millet-60g', { waitUntil: 'networkidle' });
-    await page.check('#study-consent-check');
-    await page.click('button:has-text("Start pre-order")');
-    await expect(page).toHaveURL(/\/participate\/study-millet-60g/);
-
-    await page.click('button:has-text("Bengaluru / Karnataka hub")');
-    await page.click('button:has-text("Next")');
-    await page.click('button:has-text("Variant A")');
-    await page.click('button:has-text("Next")');
-    await page.click('button:has-text("₹490")');
-    await page.click('button:has-text("Next")');
-    await page.click('button:has-text("Confirm pre-order")');
-
-    await expect(page.getByRole('heading', { name: 'Pre-order confirmed' })).toBeVisible();
+    await page.getByRole('button', { name: 'Use a password instead' }).click();
+    await expect(page.locator('#si-password')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/auth/recover');
   });
 
   test('toggles between dark and light themes via header icon button', async ({ page }) => {
@@ -162,6 +93,8 @@ test.describe('HunchLabs Responsive & Core Flow Smoke Tests', () => {
     browserName,
   }, testInfo) => {
     void browserName;
+    // Slides auto-advance every few seconds unless motion is reduced; keep them still for the checks.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/auth#signup', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
 
@@ -181,64 +114,27 @@ test.describe('HunchLabs Responsive & Core Flow Smoke Tests', () => {
       expect(box!.height).toBeGreaterThanOrEqual(800);
     }
 
-    // Slide 1 CTA links to case study; advancing to slide 2 shows product CTA
-    await expect(carousel.getByRole('link', { name: 'View case study' })).toHaveAttribute(
-      'href',
-      '/examples',
-    );
+    // Slide 1 links to how it works; advancing to slide 2 links to examples
+    await expect(carousel.getByRole('link', { name: 'See how it works' })).toHaveAttribute('href', '/how-it-works');
     await page.getByRole('button', { name: 'Next product slide' }).click();
-    await expect(carousel.getByRole('link', { name: 'Open product batch' })).toHaveAttribute(
-      'href',
-      '/studies/study-millet-60g',
-    );
+    await expect(carousel.getByRole('link', { name: 'Browse examples' })).toHaveAttribute('href', '/examples');
 
-    // Switch via hash / entry switcher to #signin without losing slide state
-    await page.getByRole('link', { name: 'Sign in' }).first().click();
+    // Switch via the entry switcher (#signin) without losing slide state
+    await page.getByRole('navigation', { name: 'Account entry' }).getByRole('link', { name: 'Sign in' }).click();
     await expect(page.getByRole('heading', { name: 'Sign in to HunchLabs' })).toBeVisible();
-    await expect(carousel.getByRole('link', { name: 'Open product batch' })).toBeVisible();
+    await expect(carousel.getByRole('link', { name: 'Browse examples' })).toBeVisible();
 
     // Verify sign-in defaults are blank and portal choice is not required.
     await expect(page.locator('#si-contact')).toHaveValue('');
     await expect(page.getByRole('radiogroup', { name: 'Sign in portal' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
-
-    await page.goto('/workspace/kora-foods-lab', { waitUntil: 'networkidle' });
-    await expect(page).toHaveURL(/\/onboarding/, { timeout: 10_000 });
   });
 
-  test('defers onboarding with Not now and re-triggers it on purchase or seller upgrade', async ({
-    page,
-  }) => {
-    await page.goto('/auth/signup', { waitUntil: 'networkidle' });
-    await page.fill('#su-contact', 'ananya@example.in');
-    await page.click('button[type="submit"]');
-    await expect(page.getByText(/Enter the 6-digit code sent to/)).toBeVisible();
-    await page.click('button[type="submit"]');
-
-    await expect(page).toHaveURL(/\/onboarding/);
-    await page.getByRole('button', { name: 'Not now' }).click();
-    await expect(page).toHaveURL(/\/studies/);
-
-    // Trying to become a seller re-triggers onboarding
-    await page.click('a:has-text("Become a Seller")');
-    await expect(page).toHaveURL(/\/onboarding\?from=buyer/);
-    await page.getByRole('button', { name: 'Not now' }).click();
-    await expect(page).toHaveURL(/\/studies/);
-
-    // Trying to buy (start pre-order) re-triggers onboarding and returns to checkout
-    await page.goto('/studies/study-millet-60g', { waitUntil: 'networkidle' });
-    await page.check('#study-consent-check');
-    await page.click('button:has-text("Start pre-order")');
-    await expect(page).toHaveURL(
-      /\/onboarding\?intent=buyer&redirect=(%2F|\/)participate(%2F|\/)study-millet-60g/,
-    );
-    await expect(page.getByRole('heading', { name: 'Your buyer profile' })).toBeVisible();
-
-    await page.click('button:has-text("Continue")');
-    await page.click('button:has-text("Continue")');
-    await page.click('button:has-text("Complete setup")');
-    await expect(page.getByRole('heading', { name: 'Your buyer profile is ready' })).toBeVisible();
-    await page.getByRole('button', { name: 'Continue to pre-order' }).click();
-    await expect(page).toHaveURL(/\/participate\/study-millet-60g/);
+  test('sends signed-out visitors from seller and buyer areas to sign-in', async ({ page }) => {
+    for (const path of ['/workspace', '/workspace/new', '/workspace/kora-foods-lab/batches', '/orders']) {
+      await page.goto(path, { waitUntil: 'networkidle' });
+      await expect(page).toHaveURL(/\/auth\/signin\?redirect=/);
+      expect(decodeURIComponent(new URL(page.url()).searchParams.get('redirect') ?? '')).toBe(path);
+    }
   });
 });
