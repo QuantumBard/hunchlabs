@@ -1,318 +1,340 @@
-'use client';
+import type { Metadata } from 'next';
+import { CalendarCheck, Landmark, MapPin, RotateCcw, Store } from 'lucide-react';
+import { Badge, Card, DemoDataBadge } from '@hunchlabs/ui';
 
-import { useState } from 'react';
-import Link from 'next/link';
-import { Download } from 'lucide-react';
-import { Badge, Card, DemoDataBadge, Tabs } from '@hunchlabs/ui';
-import { MarketingShell } from '@/components/marketing-shell';
+import { TrackPageView } from '@/lib/analytics/track-page-view';
 
-type ReportTab = 'overview' | 'audience' | 'questions' | 'findings' | 'methodology';
+import { CtaLink, Section } from '../_components/marketing-ui';
+import { COPY, DEFAULT_RELEASE, EXAMPLES, formatInr, pageMetadata, pct } from '../_lib/site';
+import { SampleBatchTabs } from './_components/sample-batch-tabs';
 
-export default function ExamplesPage() {
-  const [activeTab, setActiveTab] = useState<ReportTab>('overview');
-  const [exportNotice, setExportNotice] = useState(false);
+export const metadata: Metadata = pageMetadata({
+  title: 'Sample batch page',
+  description:
+    'See what buyers and makers see on an all-or-nothing batch page: the rule, the refund, ships-by dates and progress from real orders. Illustrative data.',
+  path: '/examples',
+});
 
+/**
+ * Illustrative sample batch built on the first-batch example (Plan 03 §13 #9/#10). Every number is
+ * consistent: 200 packs × ₹450 = ₹90,000 goal; 99 single packs + 21 family packs = 162 packs =
+ * ₹72,900 from 120 buyers (81%); 1,700 page views → 120 paid pre-orders ≈ 7%.
+ */
+const example = EXAMPLES.firstBatch;
+const SAMPLE = {
+  product: 'Baked millet chips',
+  maker: 'Example Millet Kitchen (illustrative maker)',
+  city: 'Bengaluru, Karnataka',
+  cutoff: '15 Mar 2027',
+  shipsFrom: '1 Apr 2027',
+  shipsBy: '20 Apr 2027',
+  dispatchDeadline: '27 Apr 2027',
+  asOf: '2 Mar 2027, 6:00 pm',
+  committedRupees: 72_900,
+  buyers: 120,
+  packs: 162,
+  interested: 46,
+  pageViews: 1_700,
+  checkoutsStarted: 260,
+} as const;
+const progressPct = Math.round((SAMPLE.committedRupees / example.goalRupees) * 100);
+const toGoRupees = example.goalRupees - SAMPLE.committedRupees;
+
+const TIERS = [
+  { name: 'Single pack (150 g)', price: example.unitPriceRupees, limit: 'Up to the batch size' },
+  { name: 'Family pack (3 × 150 g)', price: example.unitPriceRupees * 3, limit: 'Limited to 30 family packs' },
+] as const;
+
+const CHANNELS = [
+  { label: 'WhatsApp', preorders: 70 },
+  { label: 'Instagram', preorders: 32 },
+  { label: 'QR code at stalls', preorders: 11 },
+  { label: 'Direct', preorders: 7 },
+] as const;
+
+const RELEASE_SENTENCE = `When the goal is met, the maker can draw up to ${pct(DEFAULT_RELEASE.advanceMaxBps)} to pay their supplier against a verified order. The rest is released only when your order ships (${pct(DEFAULT_RELEASE.dispatchBps)}) and after delivery (${pct(DEFAULT_RELEASE.holdbackBps)}). If the maker doesn’t ship, you get a full refund: the held amount plus HunchLabs Buyer Protection for the rest (up to ${formatInr(DEFAULT_RELEASE.buyerProtectionCapRupees)} per pre-order).`;
+
+function BuyerView() {
   return (
-    <MarketingShell>
-      {/* REPORT HEADER */}
-      <section className="hero-ambient pt-gutter-xl pb-section-sm px-gutter-md md:px-gutter-xl border-b border-slate">
-        <div className="max-w-[1440px] mx-auto flex flex-col gap-gutter-lg">
-          <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-            <DemoDataBadge label="Illustrative batch ledger — sample seller data" />
-            <button
-              type="button"
-              onClick={() => setExportNotice(true)}
-              className="inline-flex items-center gap-gutter-xs rounded-full border border-slate bg-carbon px-gutter-md py-2 font-label text-label-sm text-muted hover:text-cloud hover:border-muted"
-            >
-              <Download className="w-4 h-4" aria-hidden="true" />
-              <span>Export Dispatch Manifest (Demo)</span>
-            </button>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+      <div className="lg:col-span-7 flex flex-col gap-gutter-lg">
+        <Card className="flex flex-col gap-gutter-md">
+          <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <h2 className="font-title text-title-lg text-cloud">Progress</h2>
+            <span className="font-label text-label-sm text-muted">Updated {SAMPLE.asOf} (sample)</span>
           </div>
-
-          {exportNotice ? (
-            <div className="rounded-sm bg-carbon border border-accent-red/50 px-gutter-md py-2.5 font-label text-label-sm text-cloud flex flex-wrap items-center justify-between gap-gutter-sm">
-              <span>
-                Demo batch ledger: PDF/CSV manifest export is disabled on public sample batches.
-                Open your workspace to export live dispatch sheets.
+          <div className="flex flex-col gap-gutter-xs">
+            <div className="flex flex-wrap justify-between gap-gutter-sm font-body text-body-md">
+              <span className="text-cloud tabular-nums">
+                {formatInr(SAMPLE.committedRupees)} of {formatInr(example.goalRupees)}
               </span>
-              <Link href="/workspace" className="text-accent-red underline">
-                Open workspace
-              </Link>
+              <span className="text-accent-red tabular-nums">{progressPct}% of the goal</span>
             </div>
-          ) : null}
+            <div
+              className="w-full h-2.5 rounded-full bg-slate overflow-hidden"
+              role="img"
+              aria-label={`${progressPct}% of the batch goal, illustrative`}
+            >
+              <div className="h-full bg-signal-red rounded-full" style={{ width: `${progressPct}%` }} />
+            </div>
+            <span className="font-label text-label-sm text-muted tabular-nums">
+              {SAMPLE.buyers} buyers · about {SAMPLE.packs} of {example.units} packs · {formatInr(toGoRupees)} to go
+            </span>
+          </div>
+          <p className="font-label text-label-sm text-muted">
+            Counts only paid, non-cancelled pre-orders. Progress appears once a batch reaches 10% of its goal or 10
+            buyers.
+          </p>
+        </Card>
 
-          <div className="flex flex-col gap-gutter-sm">
-            <h1 className="font-display text-display-lg-mobile md:text-display-lg text-cloud text-balance">
-              Baked millet chips — First-batch pre-order ledger
-            </h1>
-            <p className="font-body text-body-lg text-muted max-w-prose">
-              Illustrative D2C snack batch setting a ₹490 whole-order pack price and ₹2,45,000
-              Assured Batch Capital target before starting co-packing and dispatch.
+        <Card className="flex flex-col gap-gutter-md">
+          <h2 className="font-title text-title-lg text-cloud">Choose your pack</h2>
+          <ul className="divide-y divide-slate/60">
+            {TIERS.map((tier) => (
+              <li key={tier.name} className="py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-sm">
+                <span className="flex flex-col">
+                  <span className="font-body text-body-md text-cloud">{tier.name}</span>
+                  <span className="font-label text-label-sm text-muted">{tier.limit}</span>
+                </span>
+                <span className="font-title text-title-md text-cloud tabular-nums">{formatInr(tier.price)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="flex items-start gap-gutter-sm font-body text-body-md text-muted">
+            <MapPin className="w-5 h-5 text-accent-red mt-0.5 shrink-0" aria-hidden="true" />
+            <span>
+              {`Prices include GST. Delivery is free to Bengaluru PIN codes and ${formatInr(60)} elsewhere in Karnataka, and your total including delivery is shown before you pay.`}
+            </span>
+          </p>
+        </Card>
+      </div>
+
+      <div className="lg:col-span-5 flex flex-col gap-gutter-lg">
+        <Card variant="elevated" redEdge className="flex flex-col gap-gutter-md">
+          <div className="flex items-start gap-gutter-sm">
+            <CalendarCheck className="w-5 h-5 text-accent-red mt-0.5 shrink-0" aria-hidden="true" />
+            <p className="font-body text-body-md text-cloud">
+              {`Ships together between ${SAMPLE.shipsFrom} and ${SAMPLE.shipsBy}. Not shipped by ${SAMPLE.dispatchDeadline}? Full refund.`}
             </p>
           </div>
+          <div className="flex items-start gap-gutter-sm">
+            <Landmark className="w-5 h-5 text-accent-red mt-0.5 shrink-0" aria-hidden="true" />
+            <p className="font-body text-body-md text-muted">{COPY.holdGeneric}</p>
+          </div>
+          <div className="flex flex-col gap-gutter-xs border-t border-slate pt-gutter-sm">
+            <span className="font-label text-label-sm text-accent-red">When the maker is paid (from this sample’s terms)</span>
+            <p className="font-body text-body-md text-muted">{RELEASE_SENTENCE}</p>
+          </div>
+        </Card>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
-            <Card>
-              <span className="font-label text-label-sm text-muted block">Batch configuration</span>
-              <span className="font-title text-title-md text-cloud block mt-1">
-                Whole-order 10-pack cartons
+        <Card className="flex flex-col gap-gutter-sm">
+          <div className="flex items-center gap-gutter-sm">
+            <Store className="w-5 h-5 text-accent-red" aria-hidden="true" />
+            <h2 className="font-title text-title-md text-cloud">Who makes it</h2>
+          </div>
+          <p className="font-body text-body-md text-cloud">
+            {SAMPLE.maker} · {SAMPLE.city}
+          </p>
+          <p className="font-body text-body-md text-muted">
+            A live batch page also shows the maker’s legal name and address, GSTIN if registered, FSSAI number for
+            food, customer-care contact and grievance officer. Verification badges appear only for checks HunchLabs
+            has actually verified.
+          </p>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function MakerView() {
+  const conversion = ((SAMPLE.buyers / SAMPLE.pageViews) * 100).toFixed(1);
+  const funnel = [
+    { label: 'Batch page views', value: SAMPLE.pageViews.toLocaleString('en-IN'), note: 'Visits only' },
+    { label: 'Checkouts started', value: SAMPLE.checkoutsStarted.toLocaleString('en-IN'), note: 'Chose a pack' },
+    { label: 'Paid pre-orders', value: SAMPLE.buyers.toLocaleString('en-IN'), note: `${conversion}% of views` },
+    { label: 'Packs pre-ordered', value: `About ${SAMPLE.packs}`, note: `of ${example.units} needed` },
+  ] as const;
+
+  return (
+    <div className="flex flex-col gap-gutter-lg">
+      <Card className="flex flex-col gap-gutter-md">
+        <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+          <h2 className="font-title text-title-lg text-cloud">From views to paid pre-orders</h2>
+          <DemoDataBadge label="Illustrative" />
+        </div>
+        <ol className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md">
+          {funnel.map((step, index) => (
+            <li
+              key={step.label}
+              className={`rounded-sm bg-obsidian border p-gutter-md flex flex-col gap-gutter-xs ${
+                index === 2 ? 'border-accent-red/60' : 'border-slate'
+              }`}
+            >
+              <span className={`font-label text-label-sm ${index === 2 ? 'text-accent-red' : 'text-muted'}`}>
+                {step.label}
               </span>
-              <span className="font-label text-label-sm text-muted">Illustrative sample batch</span>
-            </Card>
-            <Card>
-              <span className="font-label text-label-sm text-muted block">Dispatch zones</span>
-              <span className="font-title text-title-md text-cloud block mt-1">
-                Bengaluru, Mumbai, Pune
-              </span>
-              <span className="font-label text-label-sm text-muted">3 master-carton hubs</span>
-            </Card>
-            <Card>
-              <span className="font-label text-label-sm text-muted block">Batch Capital locked</span>
-              <span className="font-title text-title-md text-cloud tabular-nums block mt-1">
-                ₹2,15,600 / ₹2,45,000
-              </span>
-              <span className="font-label text-label-sm text-accent-red">88.0% of batch goal</span>
-            </Card>
-            <Card>
-              <span className="font-label text-label-sm text-muted block">
-                Pre-order lots committed
-              </span>
-              <span className="font-title text-title-md text-cloud tabular-nums block mt-1">
-                440 of 500 packs
-              </span>
-              <span className="font-label text-label-sm text-muted">60 packs to dispatch lock</span>
+              <span className="font-headline text-headline-md text-cloud tabular-nums">{step.value}</span>
+              <span className="font-label text-label-sm text-muted tabular-nums">{step.note}</span>
+            </li>
+          ))}
+        </ol>
+      </Card>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+        <Card className="flex flex-col gap-gutter-md">
+          <h3 className="font-title text-title-md text-cloud">Where pre-orders came from</h3>
+          <div className="flex flex-col gap-gutter-md">
+            {CHANNELS.map((channel) => {
+              const share = Math.round((channel.preorders / SAMPLE.buyers) * 100);
+              return (
+                <div key={channel.label}>
+                  <div className="flex justify-between font-body text-body-md mb-1">
+                    <span className="text-cloud">{channel.label}</span>
+                    <span className="text-muted tabular-nums">
+                      {channel.preorders} · {share}%
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full bg-slate overflow-hidden" aria-hidden="true">
+                    <div className="h-full bg-muted rounded-full" style={{ width: `${share}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="font-label text-label-sm text-muted">
+            Every share link is tagged by channel, so you can see which posts worked.
+          </p>
+        </Card>
+
+        <Card variant="elevated" redEdge className="flex flex-col gap-gutter-sm">
+          <h3 className="font-title text-title-md text-cloud">When the goal is met</h3>
+          <p className="font-body text-body-md text-muted">
+            {`The maker can draw up to ${formatInr(example.advanceRupees)} (${pct(DEFAULT_RELEASE.advanceMaxBps)} of the ${formatInr(example.goalRupees)} goal) to pay the co-packer, against a verified supplier order. The rest is paid when the batch ships (${pct(DEFAULT_RELEASE.dispatchBps)}) and after the delivery window (${pct(DEFAULT_RELEASE.holdbackBps)}).`}
+          </p>
+          <p className="font-body text-body-md text-muted">
+            If the goal isn’t met by {SAMPLE.cutoff}, nothing is made, every buyer gets an automatic refund, and
+            the maker pays nothing.
+          </p>
+          <CtaLink href="/pricing#calculator" variant="text">
+            Estimate fees and payouts →
+          </CtaLink>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function UpdatesView() {
+  const updates = [
+    {
+      date: '10 Feb 2027',
+      title: 'Interest list opened',
+      body: `${SAMPLE.interested} people registered interest before the batch opened. Interest is not a pre-order and never counts toward the goal.`,
+    },
+    {
+      date: '24 Feb 2027',
+      title: 'Batch opened for pre-orders',
+      body: `Pre-orders open until ${SAMPLE.cutoff}. The terms on this page are locked for every buyer.`,
+    },
+    {
+      date: '2 Mar 2027',
+      title: 'Maker update: packaging proof approved',
+      body: 'The pouch artwork is final. Photos of the first sample run will be posted here.',
+    },
+  ] as const;
+
+  return (
+    <Card className="flex flex-col gap-gutter-md">
+      <h2 className="font-title text-title-lg text-cloud">Batch updates</h2>
+      <ol className="flex flex-col gap-gutter-md border-l border-slate pl-gutter-md">
+        {updates.map((update) => (
+          <li key={update.title} className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm text-muted tabular-nums">{update.date} (sample)</span>
+            <span className="font-title text-title-md text-cloud">{update.title}</span>
+            <span className="font-body text-body-md text-muted">{update.body}</span>
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
+}
+
+export default function ExamplesPage() {
+  return (
+    <>
+      <TrackPageView pageType="guide" pageId="examples" />
+
+      {/* HEADER: the rule sits above the fold */}
+      <section className="hero-ambient pt-gutter-xl pb-section-sm px-gutter-md md:px-gutter-xl border-b border-slate">
+        <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+          <div className="lg:col-span-7 flex flex-col gap-gutter-md">
+            <DemoDataBadge label="Illustrative sample batch: not a live listing" />
+            <h1 className="font-display text-display-lg-mobile md:text-display-lg text-cloud text-balance">
+              {SAMPLE.product}: first batch
+            </h1>
+            <p className="font-body text-body-lg text-muted">{COPY.buyerStrapline}</p>
+            <Card variant="glass" redEdge className="flex flex-col gap-gutter-sm">
+              <p className="font-title text-title-md text-cloud">
+                This batch is made only if pre-orders reach the {formatInr(example.goalRupees)} goal by {SAMPLE.cutoff}.
+              </p>
+              <p className="flex items-start gap-gutter-sm font-body text-body-md text-muted">
+                <RotateCcw className="w-5 h-5 text-accent-red mt-0.5 shrink-0" aria-hidden="true" />
+                <span>
+                  If the batch goal isn’t met by {SAMPLE.cutoff}, every buyer gets an automatic full refund to their
+                  original payment method.
+                </span>
+              </p>
+              <p className="font-label text-label-sm text-muted">{COPY.batchTermsNote}</p>
             </Card>
           </div>
+          <div className="lg:col-span-5">
+            <div className="relative rounded-lg overflow-hidden border border-slate bg-carbon red-edge-top">
+              <img
+                src="/images/cat_food_snacks.jpg"
+                alt="Snack pouch on a dark stone surface, standing in for the sample product"
+                className="w-full h-auto object-cover aspect-[4/3]"
+              />
+              <span className="absolute bottom-3 left-3 rounded-full bg-obsidian/85 border border-slate px-2.5 py-0.5 font-label text-label-sm text-muted">
+                Illustrative image: final product may vary
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-gutter-xs pt-gutter-sm">
+              <Badge tone="neutral">{example.units} packs × {formatInr(example.unitPriceRupees)}</Badge>
+              <Badge tone="neutral">{SAMPLE.city}</Badge>
+              <Badge tone="neutral">Shelf-stable snack</Badge>
+            </div>
+          </div>
+        </div>
+      </section>
 
-          <Tabs
-            ariaLabel="Sample batch ledger sections"
-            value={activeTab}
-            onChange={setActiveTab}
-            items={[
-              { id: 'overview', label: 'Overview' },
-              { id: 'audience', label: 'Dispatch Zones' },
-              { id: 'questions', label: 'Order Rules' },
-              { id: 'findings', label: 'Batch Readiness' },
-              { id: 'methodology', label: 'Protection Terms' },
+      <section className="py-section-lg px-gutter-md md:px-gutter-xl">
+        <div className="max-w-[1440px] mx-auto">
+          <SampleBatchTabs
+            panels={[
+              { id: 'buyer', label: 'What buyers see', content: <BuyerView /> },
+              { id: 'maker', label: 'What the maker sees', content: <MakerView /> },
+              { id: 'updates', label: 'Updates', content: <UpdatesView /> },
             ]}
           />
         </div>
       </section>
 
-      {/* TAB PANELS */}
-      <section className="py-section-lg px-gutter-md md:px-gutter-xl">
-        <div className="max-w-[1440px] mx-auto">
-          {activeTab === 'overview' ? (
-            <div className="flex flex-col gap-gutter-xl">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
-                <div className="lg:col-span-5 rounded-md bg-gradient-to-b from-carbon to-obsidian border border-slate red-edge-top shadow-[0_20px_48px_-14px_rgba(0,0,0,0.9)] overflow-hidden flex flex-col">
-                  <img
-                    src="/images/3d_millet_pouch.jpg"
-                    alt="3D render of baked millet chips matte kraft pouch"
-                    className="w-full h-48 object-cover"
-                  />
-                  <div className="p-gutter-lg flex flex-col gap-gutter-md">
-                    <span className="font-label text-label-sm text-accent-red uppercase tracking-wider">
-                      First-batch threshold
-                    </span>
-                    <h2 className="font-title text-title-lg text-cloud">
-                      Securing ₹2,45,000 Batch Capital for 500 whole-order packs
-                    </h2>
-                    <p className="font-body text-body-md text-muted">
-                      The seller set a ₹490 pre-order value per 10-pack box so that 500 backed
-                      orders fully cover co-packing, laminate pouches, and consolidated dispatch.
-                    </p>
-                  </div>
-                </div>
-
-                <Card className="lg:col-span-7 flex flex-col gap-gutter-md">
-                  <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-                    <h2 className="font-title text-title-lg text-cloud">
-                      Pre-order commitment funnel (Illustrative)
-                    </h2>
-                    <span className="font-label text-label-sm text-muted">
-                      Only paid commitments count toward Batch Capital
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md">
-                    {[
-                      { label: 'Catalog views', count: '1,480', note: 'Page visits only', accent: false },
-                      { label: 'Cart starts', count: '640', note: '43.2% checked tiers', accent: false },
-                      { label: 'Zone verified', count: '485', note: 'Eligible hubs', accent: false },
-                      { label: 'Escrow locked', count: '440', note: '₹2,15,600 secured', accent: true },
-                    ].map((step) => (
-                      <div
-                        key={step.label}
-                        className={`rounded-sm bg-obsidian border p-gutter-md flex flex-col gap-gutter-xs ${
-                          step.accent ? 'border-accent-red/60' : 'border-slate'
-                        }`}
-                      >
-                        <span
-                          className={`font-label text-label-sm ${
-                            step.accent ? 'text-accent-red' : 'text-muted'
-                          }`}
-                        >
-                          {step.label}
-                        </span>
-                        <span className="font-headline text-headline-md text-cloud tabular-nums">
-                          {step.count}
-                        </span>
-                        <span className="font-label text-label-sm text-muted tabular-nums">
-                          {step.note}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
-                <Card className="flex flex-col gap-gutter-md">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-title text-title-md text-cloud">
-                      Pack mix in whole-order commitments (440 lots)
-                    </h3>
-                    <span className="font-label text-label-sm text-muted">Verified split</span>
-                  </div>
-                  <div className="flex flex-col gap-gutter-md">
-                    <div>
-                      <div className="flex justify-between font-body text-body-md mb-1">
-                        <span className="text-cloud">
-                          Matte stand-up carton (10×60g Variety Box)
-                        </span>
-                        <span className="text-accent-red tabular-nums">66%</span>
-                      </div>
-                      <div className="w-full h-2.5 rounded-full bg-slate overflow-hidden">
-                        <div className="h-full bg-signal-red rounded-full w-[66%]" />
-                      </div>
-                    </div>
-                    <div>
-                      <div className="flex justify-between font-body text-body-md mb-1">
-                        <span className="text-cloud">
-                          Minimalist kraft pantry pack (Single flavour)
-                        </span>
-                        <span className="text-cloud tabular-nums">34%</span>
-                      </div>
-                      <div className="w-full h-2.5 rounded-full bg-slate overflow-hidden">
-                        <div className="h-full bg-muted rounded-full w-[34%]" />
-                      </div>
-                    </div>
-                  </div>
-                </Card>
-
-                <Card className="flex flex-col gap-gutter-md">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-title text-title-md text-cloud">
-                      Pre-order value tiers (INR, illustrative)
-                    </h3>
-                    <span className="font-label text-label-sm text-muted">Share of Batch Capital</span>
-                  </div>
-                  <div className="flex flex-col gap-gutter-md">
-                    {[
-                      { label: '₹490 (10-pack Starter Carton)', pct: 58, accent: true },
-                      { label: '₹940 (20-pack Family Case)', pct: 32, accent: false },
-                      { label: '₹2,250 (50-pack Office Pantry Lot)', pct: 10, accent: false },
-                    ].map((row) => (
-                      <div key={row.label}>
-                        <div className="flex justify-between font-body text-body-md mb-1">
-                          <span className="text-cloud tabular-nums">{row.label}</span>
-                          <span
-                            className={`tabular-nums ${row.accent ? 'text-accent-red' : 'text-cloud'}`}
-                          >
-                            {row.pct}%
-                          </span>
-                        </div>
-                        <div className="w-full h-2.5 rounded-full bg-slate overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${row.accent ? 'bg-signal-red' : 'bg-muted'}`}
-                            style={{ width: `${row.pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              </div>
-            </div>
-          ) : null}
-
-          {activeTab === 'audience' ? (
-            <Card className="flex flex-col gap-gutter-md">
-              <h2 className="font-title text-title-lg text-cloud">
-                Whole-order dispatch zones &amp; lot fulfilment (440 / 500 lots)
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
-                <div className="rounded-sm bg-obsidian border border-slate p-gutter-md">
-                  <span className="font-label text-label-sm text-muted">Bengaluru Hub</span>
-                  <p className="font-headline text-headline-md text-cloud tabular-nums mt-1">
-                    176 / 200
-                  </p>
-                  <span className="font-label text-label-sm text-accent-red">40.0% of pre-order value</span>
-                </div>
-                <div className="rounded-sm bg-obsidian border border-slate p-gutter-md">
-                  <span className="font-label text-label-sm text-muted">Mumbai Hub</span>
-                  <p className="font-headline text-headline-md text-cloud tabular-nums mt-1">
-                    152 / 180
-                  </p>
-                  <span className="font-label text-label-sm text-muted">34.5% of pre-order value</span>
-                </div>
-                <div className="rounded-sm bg-obsidian border border-slate p-gutter-md">
-                  <span className="font-label text-label-sm text-muted">Pune Hub</span>
-                  <p className="font-headline text-headline-md text-cloud tabular-nums mt-1">
-                    112 / 120
-                  </p>
-                  <span className="font-label text-label-sm text-muted">25.5% of pre-order value</span>
-                </div>
-              </div>
-            </Card>
-          ) : null}
-
-          {activeTab === 'questions' ? (
-            <Card className="flex flex-col gap-gutter-md">
-              <h2 className="font-title text-title-lg text-cloud">
-                Whole-order pre-order configuration (v1.0)
-              </h2>
-              <ol className="list-decimal list-inside flex flex-col gap-gutter-sm font-body text-body-md text-muted">
-                <li>Dispatch zone check: Confirm pin code falls within Bengaluru, Mumbai, or Pune hubs</li>
-                <li>Pack variant selection: Matte Variety Box vs Single-Flavour Pantry Pack</li>
-                <li>Flavour split: Peri-Peri Ragi, Himalayan Salt Jowar, Tangy Tomato</li>
-                <li>Pre-order value tier: ₹490 (10-pack) vs ₹940 (20-pack) vs ₹2,250 (50-pack)</li>
-                <li>Escrow disclosure &amp; whole-order dispatch date acceptance</li>
-              </ol>
-            </Card>
-          ) : null}
-
-          {activeTab === 'findings' ? (
-            <Card className="flex flex-col gap-gutter-md">
-              <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-                <h2 className="font-title text-title-lg text-cloud">
-                  Batch status: 88% Funded (Hold &amp; Top-up)
-                </h2>
-                <Badge tone="primary">60 lots remaining to start batch</Badge>
-              </div>
-              <p className="font-body text-body-md text-muted">
-                ₹2,15,600 of the ₹2,45,000 Assured Batch Capital target is locked across 440
-                verified whole-order commitments. Keeping the window open for 4 more days—or
-                converting 6 office pantry orders—completes the 100% funding trigger to start the
-                first batch.
-              </p>
-            </Card>
-          ) : null}
-
-          {activeTab === 'methodology' ? (
-            <Card className="flex flex-col gap-gutter-md">
-              <h2 className="font-title text-title-lg text-cloud">
-                Escrow rules, quality exclusions &amp; refund safeguards
-              </h2>
-              <p className="font-body text-body-md text-muted">
-                14 duplicate or unverified reservation attempts were excluded prior to Batch Capital
-                calculation. Buyer funds remain held in escrow until the seller reaches 100%
-                Assured Batch Capital and confirms first-batch production dispatch.
-              </p>
-            </Card>
-          ) : null}
-        </div>
-      </section>
-    </MarketingShell>
+      <Section tinted labelledBy="examples-cta-heading">
+        <Card variant="glass" redEdge className="flex flex-col md:flex-row md:items-center justify-between gap-gutter-lg">
+          <div className="flex flex-col gap-gutter-xs">
+            <h2 id="examples-cta-heading" className="font-title text-title-lg text-cloud">
+              Want a page like this for your first batch?
+            </h2>
+            <p className="font-body text-body-md text-muted">{COPY.pricingLine}</p>
+          </div>
+          <div className="flex flex-wrap gap-gutter-sm">
+            <CtaLink href="/waitlist">{COPY.prelaunchCta}</CtaLink>
+            <CtaLink href="/how-it-works" variant="secondary">
+              How it works
+            </CtaLink>
+          </div>
+        </Card>
+      </Section>
+    </>
   );
 }

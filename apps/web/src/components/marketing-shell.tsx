@@ -1,146 +1,68 @@
-'use client';
-
 import type { ReactNode } from 'react';
-import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Menu, X } from 'lucide-react';
-import { BrandMark, ThemeToggle } from '@hunchlabs/ui';
+import { BrandMark } from '@hunchlabs/ui';
 
-const NAV_ITEMS = [
+import { MarketingHeader, type MarketingNavItem } from '@/app/(marketing)/_components/marketing-header';
+import { COPY } from '@/app/(marketing)/_lib/site';
+
+/** Primary navigation (Plan 03 §13 #1, #7). */
+export const MARKETING_NAV_ITEMS: ReadonlyArray<MarketingNavItem> = [
   { href: '/how-it-works', label: 'How it works' },
   { href: '/use-cases', label: 'Categories' },
-  { href: '/pricing', label: 'Batch Pricing' },
-  { href: '/methodology', label: 'Batch Capital' },
+  { href: '/pricing', label: 'Pricing' },
+  { href: '/methodology', label: 'How refunds work' },
   { href: '/examples', label: 'Sample batch' },
+  { href: '/for-buyers', label: 'For buyers' },
 ];
 
-export function MarketingShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
+const FOOTER_COLUMNS: ReadonlyArray<{ heading: string; links: ReadonlyArray<MarketingNavItem> }> = [
+  {
+    heading: 'For makers',
+    links: [
+      { href: '/how-it-works', label: 'How it works' },
+      { href: '/use-cases', label: 'Categories' },
+      { href: '/pricing', label: 'Pricing' },
+      { href: '/examples', label: 'Sample batch page' },
+      { href: '/waitlist', label: 'Join the waitlist' },
+    ],
+  },
+  {
+    heading: 'For buyers',
+    links: [
+      { href: '/for-buyers', label: 'How pre-orders work' },
+      { href: '/methodology', label: 'How refunds work' },
+      { href: '/waitlist?role=buyer', label: 'Get first-batch alerts' },
+      { href: '/faq', label: 'FAQ' },
+    ],
+  },
+  {
+    heading: 'Company',
+    links: [
+      { href: '/legal', label: 'Terms & policies' },
+      { href: '/legal#privacy', label: 'Privacy' },
+      { href: '/legal#grievance', label: 'Grievance officer' },
+      { href: '/auth/signin', label: 'Sign in' },
+    ],
+  },
+];
 
+/**
+ * Public site chrome (server component). Only the header's menu toggle and active-link state run
+ * on the client (`MarketingHeader`).
+ */
+export function MarketingShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col bg-obsidian text-cloud relative overflow-x-clip">
-      <header className="sticky top-0 z-50 px-gutter-md md:px-gutter-lg pt-gutter-md">
-        <nav
-          aria-label="Primary navigation"
-          className="max-w-[1440px] mx-auto rounded-full bg-carbon/80 backdrop-blur-md border border-slate px-gutter-md md:px-gutter-lg py-2.5 flex items-center justify-between gap-gutter-md"
-        >
-          <Link
-            href="/"
-            className="inline-flex items-center gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-red rounded-full pr-2"
-          >
-            <BrandMark />
-          </Link>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-full focus:bg-dark-primary focus:text-dark-on-primary focus:px-gutter-md focus:py-2 font-label text-label-lg"
+      >
+        Skip to content
+      </a>
 
-          <div className="hidden lg:flex items-center gap-gutter-lg">
-            {NAV_ITEMS.map((item) => {
-              const active = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? 'page' : undefined}
-                  className={
-                    active
-                      ? 'font-label text-label-lg text-cloud border-b-2 border-signal-red pb-0.5'
-                      : 'font-label text-label-lg text-muted hover:text-cloud transition-colors duration-state-change'
-                  }
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
+      <MarketingHeader items={MARKETING_NAV_ITEMS} />
 
-          <div className="flex items-center gap-gutter-sm">
-            <ThemeToggle compact />
-            <Link
-              href="/studies"
-              className="hidden xl:inline-flex items-center justify-center rounded-full px-gutter-md py-2 font-label text-label-sm text-muted hover:text-cloud transition-colors duration-state-change"
-            >
-              Buyer Pre-orders
-            </Link>
-            <Link
-              href="/auth/signin"
-              className="hidden sm:inline-flex items-center justify-center rounded-full px-gutter-md py-2 font-label text-label-lg text-muted hover:text-cloud transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-red"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/workspace"
-              className="hidden sm:inline-flex items-center justify-center gap-gutter-sm rounded-full bg-dark-primary text-dark-on-primary px-gutter-lg py-2.5 font-label text-label-lg transition-transform duration-state-change ease-state-change hover:bg-signal-red hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-red"
-            >
-              Set up pre-order
-            </Link>
-
-            <button
-              type="button"
-              aria-label="Toggle navigation menu"
-              aria-expanded={mobileOpen}
-              aria-controls="mobile-nav-drawer"
-              onClick={() => setMobileOpen((v) => !v)}
-              className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full border border-slate bg-carbon text-cloud hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-red"
-            >
-              {mobileOpen ? (
-                <X className="w-5 h-5" aria-hidden="true" />
-              ) : (
-                <Menu className="w-5 h-5" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-        </nav>
-
-        {mobileOpen ? (
-          <div
-            id="mobile-nav-drawer"
-            className="lg:hidden max-w-[1440px] mx-auto mt-gutter-sm rounded-md bg-carbon/95 backdrop-blur-md border border-slate p-gutter-md"
-          >
-            <div className="flex flex-col gap-gutter-sm">
-              {NAV_ITEMS.map((item) => {
-                const active = pathname === item.href;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    className={
-                      active
-                        ? 'px-gutter-sm py-2 font-label text-label-lg text-accent-red'
-                        : 'px-gutter-sm py-2 font-label text-label-lg text-cloud hover:text-accent-red'
-                    }
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-              <Link
-                href="/studies"
-                onClick={() => setMobileOpen(false)}
-                className="px-gutter-sm py-2 font-label text-label-lg text-muted hover:text-cloud"
-              >
-                Buyer Pre-orders
-              </Link>
-              <Link
-                href="/auth/signin"
-                onClick={() => setMobileOpen(false)}
-                className="px-gutter-sm py-2 font-label text-label-lg text-muted hover:text-cloud"
-              >
-                Sign in
-              </Link>
-              <Link
-                href="/workspace"
-                onClick={() => setMobileOpen(false)}
-                className="mt-gutter-xs inline-flex items-center justify-center rounded-full bg-dark-primary text-dark-on-primary px-gutter-lg py-2.5 font-label text-label-lg hover:bg-signal-red"
-              >
-                Set up pre-order
-              </Link>
-            </div>
-          </div>
-        ) : null}
-      </header>
-
-      <main id="top" className="flex-1">
+      <main id="main" className="flex-1">
         {children}
       </main>
 
@@ -149,65 +71,30 @@ export function MarketingShell({ children }: { children: ReactNode }) {
           <div className="md:col-span-5 flex flex-col gap-gutter-sm">
             <BrandMark />
             <p className="font-body text-body-md text-muted max-w-sm">
-              Set up pre-order values for whole-order dispatch so every seller secures Assured Batch
-              Capital before starting their first batch of product.
+              All-or-nothing pre-orders for Indian makers. {COPY.heroH1}
             </p>
-            <p className="font-label text-label-sm text-muted">
-              Whole-order escrow &amp; Secured Batch Capital — built for first-batch sellers.
-            </p>
+            <p className="font-label text-label-sm text-muted max-w-sm">{COPY.refundGeneric}</p>
           </div>
           <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-gutter-lg">
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-cloud">Platform</span>
-              <Link href="/how-it-works" className="font-body text-body-md text-muted hover:text-cloud">
-                How it works
-              </Link>
-              <Link href="/use-cases" className="font-body text-body-md text-muted hover:text-cloud">
-                Categories
-              </Link>
-              <Link href="/pricing" className="font-body text-body-md text-muted hover:text-cloud">
-                Batch Pricing (INR)
-              </Link>
-              <Link href="/examples" className="font-body text-body-md text-muted hover:text-cloud">
-                Sample batch ledger
-              </Link>
-            </div>
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-cloud">Protection &amp; Flows</span>
-              <Link href="/methodology" className="font-body text-body-md text-muted hover:text-cloud">
-                Batch Capital Model
-              </Link>
-              <Link href="/faq" className="font-body text-body-md text-muted hover:text-cloud">
-                FAQ &amp; Contact
-              </Link>
-              <Link href="/legal" className="font-body text-body-md text-muted hover:text-cloud">
-                Terms &amp; Dispatch Policy
-              </Link>
-              <Link href="/studies" className="font-body text-body-md text-muted hover:text-cloud">
-                Buyer Pre-order Portal
-              </Link>
-            </div>
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-cloud">System</span>
-              <Link href="/workspace" className="font-body text-body-md text-muted hover:text-cloud">
-                Seller Workspace
-              </Link>
-              <Link href="/design-system" className="font-body text-body-md text-muted hover:text-cloud">
-                Design System
-              </Link>
-              <Link href="/states" className="font-body text-body-md text-muted hover:text-cloud">
-                State Library
-              </Link>
-            </div>
+            {FOOTER_COLUMNS.map((column) => (
+              <div key={column.heading} className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-cloud">{column.heading}</span>
+                {column.links.map((link) => (
+                  <Link key={link.href} href={link.href} className="font-body text-body-md text-muted hover:text-cloud">
+                    {link.label}
+                  </Link>
+                ))}
+              </div>
+            ))}
           </div>
         </div>
         <div className="max-w-[1440px] mx-auto pt-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-sm">
           <span className="font-label text-label-sm text-muted">
-            © 2026 HunchLabs · Built for Indian sellers launching their first batch
+            © {new Date().getFullYear()} HunchLabs · Built for Indian makers launching their first batch
           </span>
-          <span className="font-label text-label-sm text-muted">
-            Obsidian + Signal Red · WCAG 2.2 AA
-          </span>
+          <Link href="/legal#grievance" className="font-label text-label-sm text-muted hover:text-cloud">
+            Grievance officer &amp; contact details
+          </Link>
         </div>
       </footer>
     </div>

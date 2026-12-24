@@ -1,177 +1,185 @@
-import Link from 'next/link';
+import type { Metadata } from 'next';
+import { BadgeCheck, CalendarCheck, Gauge, Landmark, ShieldCheck, Target } from 'lucide-react';
 import { Badge, Card } from '@hunchlabs/ui';
-import { MarketingShell } from '@/components/marketing-shell';
 
-const SIGNAL_LADDER = [
-  { num: '01', label: 'Catalog views', tier: 'Interest only', highlight: false },
-  { num: '02', label: 'Saved shortlist', tier: 'Early interest', highlight: false },
-  { num: '03', label: 'Waitlist inquiry', tier: 'Unfunded', highlight: false },
-  { num: '04', label: 'Verified pre-order', tier: 'Escrow locked', highlight: true },
-  { num: '05', label: 'Batch Capital 100%', tier: 'Batch funded', highlight: true },
-  { num: '06', label: 'Whole-order dispatch', tier: 'Fulfilment', highlight: true },
-  { num: '07', label: 'Batch #2 reorder', tier: 'Post-dispatch', highlight: true },
-];
+import { TrackPageView } from '@/lib/analytics/track-page-view';
+
+import { CtaLink, Section, SectionHeader } from '../_components/marketing-ui';
+import { COPY, DEFAULT_RELEASE, formatInr, pageMetadata, pct } from '../_lib/site';
+
+export const metadata: Metadata = pageMetadata({
+  title: 'How refunds work',
+  description:
+    "A batch is made only if pre-orders reach its goal by the cutoff. If not, every buyer gets an automatic full refund. Here's where the money sits and how it's released.",
+  path: '/methodology',
+});
+
+/** The buyer trust story, in the order every buyer-facing surface uses (Plan 03 §3.3). */
+const TRUST_STORY = [
+  {
+    icon: Target,
+    title: '1. The rule',
+    lead: 'A batch is made only if pre-orders reach its goal by the cutoff.',
+    body: [
+      `If the goal isn’t met, the batch isn’t made. ${COPY.refundMethodGeneric} You don’t have to ask for it.`,
+      'The goal is counted in rupees of paid pre-orders, so a batch can’t be pushed over the line by sign-ups or unpaid reservations.',
+    ],
+  },
+  {
+    icon: Landmark,
+    title: '2. Where the money sits',
+    lead: COPY.holdGeneric,
+    body: [
+      'HunchLabs never keeps buyer payments in its own bank account. The payment partner releases money to the maker only under the batch’s published terms.',
+    ],
+  },
+  {
+    icon: BadgeCheck,
+    title: '3. Who the maker is',
+    lead: 'Every batch page shows who is selling to you.',
+    body: [
+      'You see the maker’s legal name and address, GSTIN if registered, FSSAI number for food, a customer-care contact and a grievance officer.',
+      'Verification badges (business, bank account, GSTIN, FSSAI) appear only when HunchLabs has actually verified them. Past batches show how many shipped on time.',
+    ],
+  },
+  {
+    icon: CalendarCheck,
+    title: '4. When it ships',
+    lead: COPY.dispatchGeneric,
+    body: [
+      'A batch ships together inside its ships-by window. If it hasn’t shipped by the deadline on its page, you can get a full refund.',
+      'If a maker needs more time, you’re told the new date and can choose to wait or take a refund.',
+    ],
+  },
+  {
+    icon: Gauge,
+    title: '5. Real numbers only',
+    lead: 'Progress comes from the payment ledger, never from a marketing counter.',
+    body: [
+      'The bar counts paid, non-cancelled pre-orders and shows when it was last updated. It appears once a batch reaches 10% of its goal or 10 buyers.',
+      'Interest-list sign-ups are labelled “interested” and are never shown next to the progress bar or counted toward the goal. Countdowns use the real cutoff, and “left” counts are real.',
+    ],
+  },
+] as const;
 
 export default function MethodologyPage() {
   return (
-    <MarketingShell>
+    <>
+      <TrackPageView pageType="guide" pageId="methodology" />
+
       {/* HERO */}
       <section className="hero-ambient pt-gutter-xl pb-section-sm md:pt-section-sm px-gutter-md md:px-gutter-xl">
-        <div className="max-w-[1440px] mx-auto flex flex-col gap-gutter-lg">
-          <Badge tone="neutral" dot className="self-start">
-            Batch Capital &amp; dispatch integrity
-          </Badge>
-          <h1 className="font-display text-display-lg-mobile md:text-display-lg text-cloud max-w-4xl text-balance">
-            Safe first batches start with backed pre-order value.
-          </h1>
-          <p className="font-body text-body-lg text-muted max-w-prose">
-            We separate casual browsing from real financial backing. Every HunchLabs pre-order
-            batch tracks verified buyer commitments, Assured Batch Capital milestones, whole-order
-            dispatch rules, and buyer refund safeguards transparently.
-          </p>
-          <div className="flex flex-wrap items-center gap-gutter-md">
-            <Link
-              href="/examples"
-              className="inline-flex items-center justify-center rounded-full bg-dark-primary text-dark-on-primary px-gutter-lg py-3 font-label text-label-lg hover:bg-signal-red transition-colors duration-state-change"
-            >
-              View sample batch ledger
-            </Link>
-            <a
-              href="#biases"
-              className="inline-flex items-center justify-center rounded-full border border-slate bg-carbon/80 text-cloud px-gutter-lg py-3 font-label text-label-lg hover:border-muted transition-colors duration-state-change"
-            >
-              Read protection rules
-            </a>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-lg pt-gutter-md">
-            <div className="md:col-span-7 rounded-md bg-gradient-to-b from-carbon to-obsidian border border-slate red-edge-top shadow-[0_20px_48px_-14px_rgba(0,0,0,0.9)] overflow-hidden grid grid-cols-1 sm:grid-cols-2 items-center">
-              <img
-                src="/images/3d_security_vault.jpg"
-                alt="3D metallic security shield and frosted verification badge"
-                className="w-full h-48 sm:h-full object-cover"
-              />
-              <div className="p-gutter-lg flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-sm text-accent-red">
-                  Escrow &amp; fraud controls
-                </span>
-                <h2 className="font-title text-title-md text-cloud">
-                  Every pre-order is verified before counting
-                </h2>
-                <p className="font-body text-body-md text-muted">
-                  Duplicate reservations, unverified buyers, and bogus orders are excluded from your
-                  Assured Batch Capital total.
-                </p>
-              </div>
-            </div>
-            <div className="md:col-span-5 rounded-md bg-gradient-to-b from-carbon to-obsidian border border-slate red-edge-top shadow-[0_20px_48px_-14px_rgba(0,0,0,0.9)] overflow-hidden grid grid-cols-1 sm:grid-cols-2 items-center">
-              <img
-                src="/images/3d_audience_nodes.jpg"
-                alt="3D connected obsidian spheres and signal red dispatch hub pin"
-                className="w-full h-48 sm:h-full object-cover"
-              />
-              <div className="p-gutter-lg flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-sm text-accent-red">Whole-order lock</span>
-                <h2 className="font-title text-title-md text-cloud">Clear dispatch triggers</h2>
-                <p className="font-body text-body-md text-muted">
-                  Production starts only when your Batch Capital threshold hits 100%.
-                </p>
-              </div>
+        <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+          <div className="lg:col-span-7 flex flex-col gap-gutter-lg">
+            <Badge tone="neutral" dot className="self-start">
+              How refunds work
+            </Badge>
+            <h1 className="font-display text-display-lg-mobile md:text-display-lg text-cloud max-w-4xl text-balance">
+              Made if it fills. A full refund if it doesn’t.
+            </h1>
+            <p className="font-body text-body-lg text-muted max-w-prose">
+              Every batch on HunchLabs follows the same rule, and every batch page shows its own terms before you pay:
+              the goal, the cutoff, the ships-by dates and when the maker is paid.
+            </p>
+            <div className="flex flex-wrap items-center gap-gutter-md">
+              <CtaLink href="/examples">{COPY.secondaryCta}</CtaLink>
+              <CtaLink href="/for-buyers" variant="secondary">
+                How pre-orders work for buyers
+              </CtaLink>
             </div>
           </div>
+          <Card variant="glass" redEdge className="lg:col-span-5 flex flex-col gap-gutter-sm">
+            <span className="font-label text-label-sm text-accent-red uppercase tracking-wider">In one line</span>
+            <p className="font-title text-title-lg text-cloud">{COPY.refundGeneric}</p>
+            <p className="font-body text-body-md text-muted">{COPY.batchTermsNote}</p>
+          </Card>
         </div>
       </section>
 
-      {/* BATCH CAPITAL COMMITMENT LADDER */}
-      <section className="border-t border-slate bg-carbon/40 py-section-lg px-gutter-md md:px-gutter-xl">
-        <div className="max-w-[1440px] mx-auto flex flex-col gap-gutter-xl">
-          <div className="flex flex-col gap-gutter-sm max-w-2xl">
+      {/* TRUST STORY */}
+      <Section tinted labelledBy="trust-story-heading">
+        <SectionHeader
+          id="trust-story-heading"
+          eyebrow="What protects a buyer"
+          title="Five things you can check on every batch page"
+        />
+        <ol className="flex flex-col gap-gutter-md">
+          {TRUST_STORY.map((item) => {
+            const Icon = item.icon;
+            return (
+              <li key={item.title}>
+                <Card className="grid grid-cols-1 md:grid-cols-12 gap-gutter-md">
+                  <div className="md:col-span-4 flex items-start gap-gutter-sm">
+                    <Icon className="w-6 h-6 text-accent-red shrink-0" aria-hidden="true" />
+                    <h3 className="font-title text-title-lg text-cloud">{item.title}</h3>
+                  </div>
+                  <div className="md:col-span-8 flex flex-col gap-gutter-xs">
+                    <p className="font-body text-body-lg text-cloud">{item.lead}</p>
+                    {item.body.map((paragraph) => (
+                      <p key={paragraph} className="font-body text-body-md text-muted">
+                        {paragraph}
+                      </p>
+                    ))}
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ol>
+      </Section>
+
+      {/* RELEASE + BUYER PROTECTION */}
+      <Section labelledBy="release-heading">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-start">
+          <Card variant="elevated" redEdge className="flex flex-col gap-gutter-sm">
             <span className="font-label text-label-sm text-accent-red uppercase tracking-wider">
-              Batch funding ladder
+              When the maker is paid
             </span>
-            <h2 className="font-headline text-headline-lg-mobile md:text-headline-lg text-cloud text-balance">
-              Only escrow-backed pre-orders count toward Batch Capital
+            <h2 id="release-heading" className="font-title text-title-lg text-cloud">
+              Released in parts, as the batch moves
             </h2>
             <p className="font-body text-body-md text-muted">
-              HunchLabs strictly distinguishes casual page views from verified pre-order value so
-              sellers never start a first batch on hollow interest.
+              {`For a first batch, the default is: when the goal is met, the maker can draw up to ${pct(DEFAULT_RELEASE.advanceMaxBps)} to pay their supplier against a verified order. ${pct(DEFAULT_RELEASE.dispatchBps)} is released when your order ships, and the last ${pct(DEFAULT_RELEASE.holdbackBps)} after the delivery window.`}
             </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-gutter-md">
-            {SIGNAL_LADDER.map((rung) => (
-              <div
-                key={rung.num}
-                className={`rounded-md bg-carbon border p-gutter-md flex flex-col justify-between gap-gutter-sm ${
-                  rung.highlight ? 'border-accent-red/50 red-edge-top' : 'border-slate'
-                }`}
-              >
-                <div className="flex flex-col gap-gutter-xs">
-                  <span
-                    className={`font-label text-label-sm tabular-nums ${
-                      rung.highlight ? 'text-accent-red' : 'text-muted'
-                    }`}
-                  >
-                    {rung.num}
-                  </span>
-                  <h3 className="font-title text-title-md text-cloud">{rung.label}</h3>
-                </div>
-                <Badge tone={rung.highlight ? 'primary' : 'neutral'} className="self-start">
-                  {rung.tier}
-                </Badge>
-              </div>
-            ))}
-          </div>
+            <p className="font-body text-body-md text-muted">
+              Some batches release nothing until dispatch. The batch page always tells you which applies.
+            </p>
+          </Card>
+          <Card className="flex flex-col gap-gutter-sm">
+            <div className="flex items-center gap-gutter-sm">
+              <ShieldCheck className="w-6 h-6 text-accent-red" aria-hidden="true" />
+              <h2 className="font-title text-title-lg text-cloud">HunchLabs Buyer Protection</h2>
+            </div>
+            <p className="font-body text-body-lg text-cloud">{COPY.buyerProtectionGeneric}</p>
+            <p className="font-body text-body-md text-muted">
+              {`If a maker draws an advance after the goal is met and then doesn’t ship, you get a full refund: the amount still held, plus Buyer Protection for the rest, up to ${formatInr(DEFAULT_RELEASE.buyerProtectionCapRupees)} per pre-order.`}
+            </p>
+            <p className="font-label text-label-sm text-muted">{COPY.buyerProtectionNote}</p>
+          </Card>
         </div>
-      </section>
+      </Section>
 
-      {/* BATCH PROTECTION & DISPATCH OPERATIONS */}
-      <section id="biases" className="border-t border-slate py-section-lg px-gutter-md md:px-gutter-xl">
-        <div className="max-w-[1440px] mx-auto flex flex-col gap-gutter-xl">
-          <div className="flex flex-col gap-gutter-sm max-w-2xl">
-            <span className="font-label text-label-sm text-accent-red uppercase tracking-wider">
-              Protection &amp; dispatch rules
-            </span>
-            <h2 className="font-headline text-headline-lg-mobile md:text-headline-lg text-cloud">
-              How every pre-order batch is protected &amp; dispatched
-            </h2>
+      {/* A PRE-ORDER IS A PURCHASE */}
+      <Section tinted labelledBy="purchase-heading">
+        <Card className="flex flex-col gap-gutter-sm max-w-3xl">
+          <h2 id="purchase-heading" className="font-title text-title-lg text-cloud">
+            A pre-order is a purchase
+          </h2>
+          <p className="font-body text-body-md text-muted">
+            When you pre-order, you buy a product at the pre-order price for delivery later. You don’t own part of the
+            batch, you don’t earn anything from its sales, and you’re never asked to pay more than the price on the
+            page.
+          </p>
+          <div className="flex flex-wrap gap-gutter-sm pt-gutter-xs">
+            <CtaLink href="/faq" variant="secondary">
+              Read the FAQ
+            </CtaLink>
+            <CtaLink href="/legal#grievance" variant="text">
+              Raise a grievance →
+            </CtaLink>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-lg">
-            {[
-              {
-                title: 'Assured Batch Capital lock',
-                body: 'Sellers set the exact INR pre-order value required to cover raw materials, packaging, and first-batch production before committing to vendors.',
-              },
-              {
-                title: 'Whole-order dispatch zoning',
-                body: 'Delivery eligibility and master-carton quotas keep shipping consolidated so the entire batch dispatches cleanly without per-unit losses.',
-              },
-              {
-                title: 'Verified buyer commitments',
-                body: 'OTP checks, deduplication, and payment-backed order verification prevent fake or inflated pre-order counts.',
-              },
-              {
-                title: 'Disclosed buyer escrow terms',
-                body: 'Buyers see the unit pre-order value, Batch Capital goal, dispatch window, and refund guarantee before confirming an order.',
-              },
-              {
-                title: 'Privacy & order isolation',
-                body: 'Buyer contact and delivery PII remain protected until the batch hits its capital goal and enters whole-order dispatch.',
-              },
-              {
-                title: 'Shortfall refund safeguard',
-                body: 'If a batch misses its Batch Capital target by the deadline, sellers avoid unbacked manufacturing and buyer holds settle back automatically.',
-              },
-            ].map((item) => (
-              <Card key={item.title} className="flex flex-col gap-gutter-sm">
-                <h3 className="font-title text-title-md text-cloud">{item.title}</h3>
-                <p className="font-body text-body-md text-muted">{item.body}</p>
-              </Card>
-            ))}
-          </div>
-        </div>
-      </section>
-    </MarketingShell>
+        </Card>
+      </Section>
+    </>
   );
 }
