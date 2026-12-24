@@ -1,9 +1,26 @@
-// HunchLabs — Prisma Schema (Relational Core)
-// Follows docs/architecture/database-schema.md & Architecture v1.1 decisions:
-// - PostgreSQL is the durable source of truth (pooled runtime DATABASE_URL + direct DIRECT_URL)
-// - Money stored strictly in BIGINT minor units (paise for INR) + ISO currency code
-// - Timestamps stored as timestamptz(6) in UTC
-// - Published campaign versions, submitted responses, and ledgers are immutable
+// HunchLabs — Prisma schema (squashed baseline, 2026-12-23)
+//
+// All-or-nothing pre-order platform: identity (Plan 01 §11.2), commerce (Plan 02 §9.2) and the
+// growth tables both plans define (Plan 03 §9). The research-concept tables were retired
+// (Plan 02 §9.3) and the old init migration squashed into one baseline (Plan 02 D-13).
+//
+// Conventions (Plan 02 §9.1):
+// - UUID primary keys. `users.id` equals the Supabase `auth.users.id` (no default, no FK into
+//   the `auth` schema).
+// - `timestamptz(6)` in UTC. IST is a display concern.
+// - Money is BIGINT paise in `*_minor` columns, plus `currency CHAR(3) DEFAULT 'INR'` where a
+//   row carries money. Rates are integer basis points (`*_bps`, 18 % = 1800). No floats.
+// - Every tenant-owned row carries `organisation_id`. Children of products, batches and terms
+//   use composite foreign keys (`(parent_id, organisation_id)`) so a child can never point at
+//   another tenant's parent.
+// - Encrypted columns (`*_enc`) hold AES-256-GCM ciphertext produced by the API
+//   (`ENCRYPTION_KEY`); a `*_last4` twin is used for display.
+//
+// The baseline migration appends hand-written SQL that Prisma cannot express (see the
+// "HAND-WRITTEN SQL" section of prisma/migrations/*_baseline/migration.sql): RLS enabled with no
+// policies on every table, revokes for `anon`/`authenticated`, CHECK constraints for the §9.4
+// invariants, partial unique indexes, immutability triggers, the ledger zero-sum trigger and the
+// Supabase-only `identity_private` functions.
 
 generator client {
   provider = "prisma-client-js"
@@ -16,73 +33,242 @@ datasource db {
 }
 
 // ============================================================================
-// Enums
+// Enums — identity (Plan 01 §11.2)
 // ============================================================================
 
 enum UserStatus {
   ACTIVE
   SUSPENDED
+  PENDING_DELETION
   DELETED
 }
 
-enum OrganisationType {
-  STARTUP
-  D2C_BRAND
-  AGENCY
-  ENTERPRISE
-  INDIVIDUAL
+enum UserIntent {
+  BUYER
+  SELLER
 }
 
+/// Org roles (Plan 01 K-8 / §5.4). RESEARCHER → MANAGER, ANALYST → OPERATIONS.
 enum OrganisationRole {
   OWNER
   ADMIN
-  RESEARCHER
-  ANALYST
+  MANAGER
+  OPERATIONS
   VIEWER
+}
+
+enum PlatformRole {
+  SUPPORT
+  MODERATOR
+  FINANCE
+  SUPER_ADMIN
 }
 
 enum MembershipStatus {
   ACTIVE
   SUSPENDED
-  REVOKED
+  REMOVED
 }
 
-enum ProjectStage {
-  IDEA
-  PROTOTYPE
-  MVP
-  LAUNCHED
-  GROWTH
+enum DataRequestType {
+  ACCESS
+  CORRECTION
+  ERASURE
+  GRIEVANCE
+  NOMINATION
 }
 
-enum ProjectStatus {
+enum DataRequestStatus {
+  RECEIVED
+  PENDING_BLOCKERS
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum WaitlistRole {
+  BUYER
+  SELLER
+}
+
+enum WaitlistStatus {
+  WAITING
+  INVITED
+  CONVERTED
+  REMOVED
+}
+
+enum ReferralOwnerType {
+  USER
+  ORGANISATION
+}
+
+enum ReferralAttributionStatus {
+  PENDING
+  QUALIFIED
+  REWARDED
+  VOIDED
+}
+
+// ============================================================================
+// Enums — sellers, catalogue, media (Plan 02 §3, §4)
+// ============================================================================
+
+enum OrganisationStatus {
   ACTIVE
-  ARCHIVED
+  SUSPENDED
+  OFFBOARDED
 }
 
-enum RecruitmentSource {
-  BYOA
-  HUNCHLABS_PANEL
-  PARTNER_PANEL
-  MIXED
+enum LegalEntityType {
+  INDIVIDUAL
+  SOLE_PROPRIETORSHIP
+  PARTNERSHIP
+  LLP
+  PRIVATE_LIMITED
+  ONE_PERSON_COMPANY
+  PUBLIC_LIMITED
 }
 
-enum ResearchMethod {
-  SURVEY
-}
-
-enum CampaignStatus {
-  DRAFT
+enum SellerVerificationStatus {
+  NOT_STARTED
   SUBMITTED
+  IN_REVIEW
+  CHANGES_REQUESTED
+  VERIFIED
+  REJECTED
+  SUSPENDED
+  OFFBOARDED
+}
+
+enum GstRegistrationMode {
+  REGULAR
+  COMPOSITION
+  UNREGISTERED_ENROLLED
+}
+
+enum SellerTier {
+  NEW
+  ESTABLISHED
+  TRUSTED
+}
+
+enum OrganisationAddressKind {
+  REGISTERED
+  PICKUP
+  RETURN
+  WAREHOUSE
+}
+
+enum KycCheckType {
+  PAN
+  GSTIN
+  CIN_LLPIN
+  UDYAM
+  BANK_ACCOUNT
+  FSSAI
+  DIGILOCKER
+  NAME_MATCH
+}
+
+enum KycCheckStatus {
+  PENDING
+  PASSED
+  FAILED
+  MISMATCH
+  ERROR
+}
+
+enum KybDocumentStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum LicenceVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum PayoutAccountStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  NAME_MISMATCH_REVIEW
+  FAILED
+  DISABLED
+}
+
+enum LinkedAccountStatus {
+  CREATED
+  UNDER_REVIEW
+  NEEDS_CLARIFICATION
+  ACTIVATED
+  SUSPENDED
+}
+
+enum CategoryStatus {
+  ACTIVE
+  HIDDEN
+  PROHIBITED
+}
+
+enum FulfilmentClass {
+  AMBIENT_FOOD
+  APPAREL
+  HOME_NONELECTRICAL
+  COSMETICS
+  ELECTRONICS
+}
+
+enum ProductStatus {
+  DRAFT
   IN_REVIEW
   CHANGES_REQUESTED
   APPROVED
   REJECTED
-  SCHEDULED
-  LIVE
-  PAUSED
-  COMPLETED
-  CANCELLED
+  ARCHIVED
+}
+
+enum ProductVariantStatus {
+  ACTIVE
+  DISCONTINUED
+}
+
+enum MediaRole {
+  PRIMARY
+  GALLERY
+  LABEL_FRONT
+  LABEL_BACK
+  NUTRITION_PANEL
+  SIZE_CHART
+  VIDEO
+}
+
+enum MediaModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AssetPurpose {
+  PRODUCT_MEDIA
+  LABEL
+  BATCH_UPDATE
+  KYB_DOC
+  POD
+  GRIEVANCE_EVIDENCE
+  MANIFEST_EXPORT
+  INVOICE
+  AVATAR
+  OTHER
+}
+
+enum AssetVisibility {
+  PRIVATE
+  PUBLIC
 }
 
 enum AssetScanStatus {
@@ -92,93 +278,294 @@ enum AssetScanStatus {
   FAILED
 }
 
-enum AssetVisibility {
-  PRIVATE
-  CAMPAIGN_SCOPED
-}
+// ============================================================================
+// Enums — batches, pre-orders, money, dispatch, trust & safety (Plan 02 §5–§10)
+// ============================================================================
 
-enum ParticipationStatus {
-  INVITED
-  OPENED
-  SCREENING
-  ELIGIBLE
-  IN_PROGRESS
-  SUBMITTED
-  ACCEPTED
-  REJECTED
-  FLAGGED
-  EXPIRED
-}
-
-enum QualityStatus {
-  PENDING
-  ACCEPTED
-  REJECTED
-  FLAGGED
-}
-
-enum PriceBookStatus {
+enum BatchStatus {
   DRAFT
-  ACTIVE
-  ARCHIVED
-}
-
-enum QuoteStatus {
-  DRAFT
-  ISSUED
-  ACCEPTED
-  EXPIRED
-  SUPERSEDED
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  SCHEDULED
+  LIVE
+  PAUSED
+  CLOSING
+  COLLECTING
+  FUNDED
+  FAILED
+  IN_PRODUCTION
+  DISPATCHING
+  DISPATCHED
+  DELIVERED
+  SETTLED
   CANCELLED
+  REFUNDING
+  REFUNDED
 }
 
-enum QuoteLineType {
-  PLATFORM_FEE
-  EXPERT_SERVICE
-  PANEL_RECRUITMENT
-  RESPONDENT_INCENTIVE
-  QUALITY_OPERATIONS
-  ADD_ON
-  DISCOUNT
-  TAX
-  OTHER
+enum BatchPaymentMode {
+  HELD_UPFRONT
+  RESERVE_THEN_PAY
+  UPI_BLOCK
 }
 
-enum OrderStatus {
+enum TermsVersionStatus {
+  DRAFT
+  PUBLISHED
+  SUPERSEDED
+}
+
+enum AmendmentType {
+  CUTOFF_EXTENSION
+  DISPATCH_DELAY
+  EARLY_CLOSE
+}
+
+enum AmendmentOutcome {
+  CONTINUE
+  REFUND
+}
+
+enum PreorderStatus {
+  RESERVED
+  PAYMENT_REQUESTED
   PENDING_PAYMENT
-  PAID
+  PAYMENT_FAILED
+  EXPIRED
+  LAPSED
+  CANCELLED_BY_BUYER
+  CONFIRMED
+  LOCKED
+  SHIPPED
+  DELIVERY_EXCEPTION
+  DELIVERED
+  COMPLETED
+  REFUNDING
   PARTIALLY_REFUNDED
   REFUNDED
-  CANCELLED
-  PAYMENT_FAILED
+}
+
+enum PreorderRiskStatus {
+  CLEAR
+  HELD
+  VOIDED
+}
+
+enum PaymentPurpose {
+  PREORDER
+  PLATFORM_CHARGE
 }
 
 enum PaymentStatus {
   CREATED
-  PENDING
-  SUCCEEDED
-  FAILED
+  AUTHORIZED
+  CAPTURED
+  PARTIALLY_REFUNDED
   REFUNDED
+  FAILED
   DISPUTED
 }
 
-enum BudgetLedgerEntryType {
-  FUNDS_RESERVED
-  SUPPLIER_COST
-  INCENTIVE_COST
-  PLATFORM_REVENUE
-  REFUND_DUE
-  REFUND_PAID
-  RELEASED_UNUSED
-  ADJUSTMENT_REVERSAL
+enum TransferKind {
+  ADVANCE
+  MAIN
+  HOLDBACK
 }
 
-enum ReportStatus {
-  QUEUED
-  GENERATING
-  READY
+enum TransferStatus {
+  CREATED
+  ON_HOLD
+  RELEASED
+  SETTLED
+  PARTIALLY_REVERSED
+  REVERSED
   FAILED
-  SUPERSEDED
+}
+
+enum RefundReason {
+  BUYER_CANCELLED
+  BATCH_FAILED
+  BATCH_CANCELLED
+  FRAUD_VOID
+  DELAY_OPT_OUT
+  DISPATCH_DEADLINE_MISSED
+  DELIVERY_EXCEPTION
+  GRIEVANCE_UPHELD
+  LATE_PAYMENT_CAPTURE
+  RTO
+  ADMIN_ADJUSTMENT
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+  MANUAL_REQUIRED
+  PROCESSED_MANUALLY
+}
+
+enum RefundObligationStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  ESCALATED
+}
+
+enum PayoutType {
+  PRODUCTION_ADVANCE
+  DISPATCH_RELEASE
+  HOLDBACK_RELEASE
+}
+
+enum PayoutStatus {
+  SCHEDULED
+  AWAITING_APPROVAL
+  APPROVED
+  RELEASING
+  RELEASED
+  FAILED
+  CANCELLED
+  CLAWED_BACK
+}
+
+enum PlatformChargeStatus {
+  PENDING
+  PAID
+  WAIVED
+  REFUNDED
+  CANCELLED
+}
+
+enum SellerFeeCreditSource {
+  FOUNDING_10
+  FOUNDING_50
+  REFERRAL_REFEREE
+  REFERRAL_REFERRER
+}
+
+/// Double-entry accounts (Plan 02 §6.3). Entries are signed: +debit / −credit.
+enum LedgerAccount {
+  PROVIDER_CLEARING
+  BUYER_LIABILITY
+  SELLER_ON_HOLD
+  SELLER_PAYABLE
+  PLATFORM_FEE_REVENUE
+  GST_OUTPUT_ON_FEE
+  TCS_PAYABLE
+  TDS_PAYABLE
+  GATEWAY_FEE_EXPENSE
+  GST_INPUT_CREDIT
+  PLATFORM_CASH
+  CHARGEBACK_LOSS
+  BUYER_PROTECTION_RESERVE
+}
+
+enum LedgerJournalType {
+  PAYMENT_CAPTURED
+  REFUND_PROCESSED
+  GATEWAY_FEE
+  REVENUE_RECOGNISED
+  PAYOUT_RELEASED
+  CHARGEBACK
+  REVERSAL
+  RESERVE_FUNDED
+  ADJUSTMENT
+}
+
+enum InvoiceKind {
+  TAX_INVOICE
+  BILL_OF_SUPPLY
+  RECEIPT_VOUCHER
+  REFUND_VOUCHER
+  CREDIT_NOTE
+}
+
+enum TaxWithholdingKind {
+  TCS
+  TDS
+}
+
+enum ManifestStatus {
+  DRAFT
+  LOCKED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ShipmentStatus {
+  PENDING
+  LABEL_CREATED
+  HANDED_OVER
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  DELIVERY_FAILED
+  RTO_IN_TRANSIT
+  RTO_DELIVERED
+  LOST
+  DAMAGED
+}
+
+enum ShipmentAggregator {
+  MANUAL
+  SHIPROCKET
+}
+
+enum RiskSignalCode {
+  SELLER_MEMBER_PURCHASE
+  LINKED_TO_SELLER
+  SHARED_INSTRUMENT
+  ADDRESS_CLUSTER
+  CONCENTRATION
+  LATE_SURGE
+  NEW_ACCOUNT_VELOCITY
+}
+
+enum GrievanceCategory {
+  NOT_DELIVERED
+  DAMAGED
+  WRONG_ITEM
+  QUALITY
+  REFUND_DELAY
+  LISTING_CONCERN
+  OTHER
+}
+
+enum GrievanceStatus {
+  OPEN
+  ACKNOWLEDGED
+  IN_PROGRESS
+  AWAITING_BUYER
+  RESOLVED
+  CLOSED
+  ESCALATED
+}
+
+enum ChargebackStatus {
+  OPEN
+  EVIDENCE_SUBMITTED
+  WON
+  LOST
+  ACCEPTED
+}
+
+enum ReviewModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ModerationSubjectType {
+  SELLER_KYB
+  PRODUCT
+  BATCH_TERMS
+  MEDIA
+  MINOR_TERMS
+  RISK
+  REVIEW
 }
 
 enum ModerationStatus {
@@ -188,75 +575,110 @@ enum ModerationStatus {
   CLOSED
 }
 
+enum ModerationDecision {
+  APPROVE
+  REQUEST_CHANGES
+  REJECT
+}
+
 // ============================================================================
-// 4. Identity & Workspace
+// Identity (Plan 01 §11.2)
 // ============================================================================
 
 model User {
-  id              String     @id @default(uuid()) @db.Uuid
-  authProvider    String     @default("supabase") @map("auth_provider") @db.VarChar(32)
-  authSubjectId   String     @map("auth_subject_id") @db.VarChar(128)
-  emailNormalized String?    @unique @map("email_normalized") @db.VarChar(320)
-  emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(6)
-  phoneE164       String?    @unique @map("phone_e164") @db.VarChar(20)
-  phoneVerifiedAt DateTime?  @map("phone_verified_at") @db.Timestamptz(6)
-  name            String?    @db.VarChar(160)
-  avatarAssetId   String?    @map("avatar_asset_id") @db.Uuid
-  locale          String     @default("en-IN") @db.VarChar(16)
-  status          UserStatus @default(ACTIVE)
-  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                    String      @id @db.Uuid // = auth.users.id (no default)
+  authProvider          String      @default("supabase") @map("auth_provider") @db.VarChar(32)
+  authSubjectId         String      @map("auth_subject_id") @db.VarChar(128) // = id today; kept for IdP portability
+  emailNormalized       String?     @unique @map("email_normalized") @db.VarChar(320)
+  emailVerifiedAt       DateTime?   @map("email_verified_at") @db.Timestamptz(6)
+  phoneE164             String?     @unique @map("phone_e164") @db.VarChar(20)
+  phoneVerifiedAt       DateTime?   @map("phone_verified_at") @db.Timestamptz(6)
+  name                  String?     @db.VarChar(160)
+  avatarAssetId         String?     @map("avatar_asset_id") @db.Uuid
+  locale                String      @default("en-IN") @db.VarChar(16)
+  primaryIntent         UserIntent? @map("primary_intent")
+  ageConfirmedAt        DateTime?   @map("age_confirmed_at") @db.Timestamptz(6)
+  sellerAccessGrantedAt DateTime?   @map("seller_access_granted_at") @db.Timestamptz(6)
+  /// `hl_aid` anonymous id captured at sign-up (Plan 03 G2).
+  anonymousId           String?     @map("anonymous_id") @db.Uuid
+  /// Allow-listed attribution, ≤ 1 KB, no PII (`attributionTouchSchema`).
+  firstTouch            Json?       @map("first_touch")
+  lastTouch             Json?       @map("last_touch")
+  signupMethod          String?     @map("signup_method") @db.VarChar(32) // phone_otp | email_otp | google
+  lastSeenAt            DateTime?   @map("last_seen_at") @db.Timestamptz(6)
+  status                UserStatus  @default(ACTIVE)
+  suspendedAt           DateTime?   @map("suspended_at") @db.Timestamptz(6)
+  suspendedReason       String?     @map("suspended_reason") @db.VarChar(200)
+  deletionRequestedAt   DateTime?   @map("deletion_requested_at") @db.Timestamptz(6)
+  deletionScheduledFor  DateTime?   @map("deletion_scheduled_for") @db.Timestamptz(6)
+  deletedAt             DateTime?   @map("deleted_at") @db.Timestamptz(6)
+  createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  identities       UserIdentity[]
-  memberships      Membership[]
-  panelProfile     PanelProfile?
-  consentRecords   ConsentRecord[]
-  suppressionItems SuppressionRecord[]
+  identities           UserIdentity[]
+  memberships          Membership[]
+  buyerProfile         BuyerProfile?
+  platformRoles        PlatformRoleAssignment[]
+  consentRecords       ConsentRecord[]
+  dataRequests         DataPrincipalRequest[]
+  addresses            Address[]
+  preorders            Preorder[]
+  grievances           Grievance[]
+  reviews              Review[]
+  agreementAcceptances AgreementAcceptance[]
+  referralAttributions ReferralAttribution[]
+  convertedWaitlist    WaitlistEntry[]
+  amendmentResponses   BatchAmendmentResponse[]
 
   @@unique([authProvider, authSubjectId])
   @@index([status])
   @@map("users")
 }
 
+/// Mirror of auth.identities for support/analytics; refreshed at bootstrap/sync.
 model UserIdentity {
-  id                String   @id @default(uuid()) @db.Uuid
-  userId            String   @map("user_id") @db.Uuid
-  provider          String   @db.VarChar(32)
-  providerSubjectId String   @map("provider_subject_id") @db.VarChar(128)
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  provider          String    @db.VarChar(32) // email | phone | google
+  providerSubjectId String    @map("provider_subject_id") @db.VarChar(128)
+  lastSignInAt      DateTime? @map("last_sign_in_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerSubjectId])
+  @@index([userId])
   @@map("user_identities")
 }
 
-model Organisation {
-  id                 String           @id @default(uuid()) @db.Uuid
-  name               String           @db.VarChar(160)
-  slug               String           @unique @db.VarChar(80)
-  legalName          String?          @map("legal_name") @db.VarChar(200)
-  organisationType   OrganisationType @default(STARTUP) @map("organisation_type")
-  website            String?          @db.VarChar(320)
-  logoAssetId        String?          @map("logo_asset_id") @db.Uuid
-  gstin              String?          @unique @db.VarChar(20)
-  verificationStatus String           @default("UNVERIFIED") @map("verification_status") @db.VarChar(32)
-  createdById        String           @map("created_by_id") @db.Uuid
-  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+/// Replaces the research PanelProfile.
+model BuyerProfile {
+  userId    String   @id @map("user_id") @db.Uuid
+  city      String?  @db.VarChar(80)
+  stateCode String?  @map("state_code") @db.VarChar(8)
+  interests Json     @default("[]") // category ids
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  memberships        Membership[]
-  invitations        Invitation[]
-  projects           Project[]
-  campaigns          Campaign[]
-  assets             Asset[]
-  audienceDefinitions AudienceDefinition[]
-  quotes             CampaignQuote[]
-  orders             CampaignOrder[]
-  reports            Report[]
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([createdById])
-  @@map("organisations")
+  @@map("buyer_profiles")
+}
+
+/// + partial unique (user_id, role) WHERE revoked_at IS NULL (hand-written SQL).
+model PlatformRoleAssignment {
+  id          String       @id @default(uuid()) @db.Uuid
+  userId      String       @map("user_id") @db.Uuid
+  role        PlatformRole
+  grantedById String       @map("granted_by_id") @db.Uuid
+  grantedAt   DateTime     @default(now()) @map("granted_at") @db.Timestamptz(6)
+  revokedById String?      @map("revoked_by_id") @db.Uuid
+  revokedAt   DateTime?    @map("revoked_at") @db.Timestamptz(6)
+  reason      String?      @db.VarChar(300)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("platform_role_assignments")
 }
 
 model Membership {
@@ -265,7 +687,10 @@ model Membership {
   userId         String           @map("user_id") @db.Uuid
   role           OrganisationRole
   status         MembershipStatus @default(ACTIVE)
+  invitedById    String?          @map("invited_by_id") @db.Uuid
   joinedAt       DateTime?        @map("joined_at") @db.Timestamptz(6)
+  removedAt      DateTime?        @map("removed_at") @db.Timestamptz(6)
+  removedById    String?          @map("removed_by_id") @db.Uuid
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -278,17 +703,23 @@ model Membership {
   @@map("memberships")
 }
 
+/// Only SHA-256(token) is stored. + partial unique (organisation_id, email_normalized)
+/// WHERE accepted_at IS NULL AND revoked_at IS NULL, and CHECK role <> 'OWNER' (SQL).
 model Invitation {
-  id              String           @id @default(uuid()) @db.Uuid
-  organisationId  String           @map("organisation_id") @db.Uuid
-  emailNormalized String           @map("email_normalized") @db.VarChar(320)
-  role            OrganisationRole
-  tokenHash       String           @unique @map("token_hash") @db.VarChar(128)
-  invitedById     String           @map("invited_by_id") @db.Uuid
-  expiresAt       DateTime         @map("expires_at") @db.Timestamptz(6)
-  acceptedAt      DateTime?        @map("accepted_at") @db.Timestamptz(6)
-  revokedAt       DateTime?        @map("revoked_at") @db.Timestamptz(6)
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  id               String           @id @default(uuid()) @db.Uuid
+  organisationId   String           @map("organisation_id") @db.Uuid
+  emailNormalized  String           @map("email_normalized") @db.VarChar(320)
+  role             OrganisationRole
+  tokenHash        String           @unique @map("token_hash") @db.VarChar(128)
+  invitedById      String           @map("invited_by_id") @db.Uuid
+  expiresAt        DateTime         @map("expires_at") @db.Timestamptz(6)
+  acceptedAt       DateTime?        @map("accepted_at") @db.Timestamptz(6)
+  acceptedByUserId String?          @map("accepted_by_user_id") @db.Uuid
+  revokedAt        DateTime?        @map("revoked_at") @db.Timestamptz(6)
+  revokedById      String?          @map("revoked_by_id") @db.Uuid
+  lastSentAt       DateTime?        @map("last_sent_at") @db.Timestamptz(6)
+  sendCount        Int              @default(1) @map("send_count")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
   organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
 
@@ -296,325 +727,1583 @@ model Invitation {
   @@map("invitations")
 }
 
-// ============================================================================
-// 5. Projects, Campaigns & Experiments
-// ============================================================================
-
-model Category {
-  id          String   @id @default(uuid()) @db.Uuid
-  parentId    String?  @map("parent_id") @db.Uuid
-  slug        String   @unique @db.VarChar(80)
-  name        String   @db.VarChar(120)
-  description String?  @db.VarChar(500)
-  status      String   @default("ACTIVE") @db.VarChar(32)
-  config      Json     @default("{}")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  projects Project[]
-
-  @@index([parentId])
-  @@map("categories")
-}
-
-model Project {
-  id               String        @id @default(uuid()) @db.Uuid
-  organisationId   String        @map("organisation_id") @db.Uuid
-  ownerId          String        @map("owner_id") @db.Uuid
-  categoryId       String?       @map("category_id") @db.Uuid
-  name             String        @db.VarChar(160)
-  slug             String        @db.VarChar(100)
-  description      String?
-  stage            ProjectStage  @default(IDEA)
-  targetCustomer   String?       @map("target_customer")
-  problemStatement String?       @map("problem_statement")
-  hypothesis       String?
-  status           ProjectStatus @default(ACTIVE)
-  metadata         Json          @default("{}")
-  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
-  archivedAt       DateTime?     @map("archived_at") @db.Timestamptz(6)
-
-  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  category     Category?    @relation(fields: [categoryId], references: [id])
-  campaigns    Campaign[]
-
-  @@unique([organisationId, slug])
-  @@index([organisationId, status, updatedAt(sort: Desc)])
-  @@index([organisationId, categoryId])
-  @@map("projects")
-}
-
-model Asset {
-  id              String          @id @default(uuid()) @db.Uuid
-  organisationId  String          @map("organisation_id") @db.Uuid
-  uploadedById    String          @map("uploaded_by_id") @db.Uuid
-  storageProvider String          @default("cloudflare_r2") @map("storage_provider") @db.VarChar(32)
-  storageKey      String          @unique @map("storage_key") @db.VarChar(512)
-  mimeType        String          @map("mime_type") @db.VarChar(128)
-  sizeBytes       BigInt          @map("size_bytes")
-  checksum        String          @db.VarChar(128)
-  scanStatus      AssetScanStatus @default(PENDING) @map("scan_status")
-  visibility      AssetVisibility @default(PRIVATE)
-  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  campaignAssets CampaignAsset[]
-
-  @@index([organisationId, createdAt(sort: Desc)])
-  @@map("assets")
-}
-
-model Campaign {
-  id                String            @id @default(uuid()) @db.Uuid
-  organisationId    String            @map("organisation_id") @db.Uuid
-  projectId         String            @map("project_id") @db.Uuid
-  name              String            @db.VarChar(160)
-  objective         String            @db.VarChar(64)
-  researchMethod    ResearchMethod    @default(SURVEY) @map("research_method")
-  recruitmentSource RecruitmentSource @default(BYOA) @map("recruitment_source")
-  status            CampaignStatus    @default(DRAFT)
-  currentVersionId  String?           @map("current_version_id") @db.Uuid
-  startsAt          DateTime?         @map("starts_at") @db.Timestamptz(6)
-  endsAt            DateTime?         @map("ends_at") @db.Timestamptz(6)
-  targetCompletes   Int               @map("target_completes")
-  acceptedCompletes Int               @default(0) @map("accepted_completes")
-  budgetMinor       BigInt?           @map("budget_minor")
-  currency          String            @default("INR") @db.Char(3)
-  createdById       String            @map("created_by_id") @db.Uuid
-  submittedAt       DateTime?         @map("submitted_at") @db.Timestamptz(6)
-  approvedAt        DateTime?         @map("approved_at") @db.Timestamptz(6)
-  launchedAt        DateTime?         @map("launched_at") @db.Timestamptz(6)
-  completedAt       DateTime?         @map("completed_at") @db.Timestamptz(6)
-  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  project        Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  versions       CampaignVersion[]
-  assets         CampaignAsset[]
-  quotas         AudienceQuota[]
-  participations Participation[]
-  quotes         CampaignQuote[]
-  orders         CampaignOrder[]
-  reports        Report[]
-
-  @@index([organisationId, status, createdAt(sort: Desc)])
-  @@index([projectId, createdAt(sort: Desc)])
-  @@index([status, startsAt])
-  @@map("campaigns")
-}
-
-model CampaignVersion {
-  id            String    @id @default(uuid()) @db.Uuid
-  campaignId    String    @map("campaign_id") @db.Uuid
-  version       Int
-  schemaVersion Int       @default(1) @map("schema_version")
-  definition    Json
-  checksum      String    @db.VarChar(128)
-  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
-  createdById   String    @map("created_by_id") @db.Uuid
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  campaign  Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  responses Response[]
-
-  @@unique([campaignId, version])
-  @@map("campaign_versions")
-}
-
-model CampaignAsset {
-  id           String  @id @default(uuid()) @db.Uuid
-  campaignId   String  @map("campaign_id") @db.Uuid
-  assetId      String  @map("asset_id") @db.Uuid
-  role         String  @db.VarChar(64)
-  altText      String? @map("alt_text") @db.VarChar(240)
-  displayOrder Int     @default(0) @map("display_order")
-
-  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  asset    Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
-
-  @@map("campaign_assets")
-}
-
-model ExperimentTemplate {
-  id            String   @id @default(uuid()) @db.Uuid
-  code          String   @unique @db.VarChar(64)
-  name          String   @db.VarChar(160)
-  description   String?
-  categoryId    String?  @map("category_id") @db.Uuid
-  objective     String   @db.VarChar(64)
-  schemaVersion Int      @default(1) @map("schema_version")
-  definition    Json
-  visibility    String   @default("PUBLIC") @db.VarChar(32)
-  isActive      Boolean  @default(true) @map("is_active")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  @@map("experiment_templates")
-}
-
-// ============================================================================
-// 6. Audience, Panel & Consent
-// ============================================================================
-
-model AudienceDefinition {
-  id             String   @id @default(uuid()) @db.Uuid
-  organisationId String   @map("organisation_id") @db.Uuid
-  name           String   @db.VarChar(160)
-  schemaVersion  Int      @default(1) @map("schema_version")
-  definition     Json
-  createdById    String   @map("created_by_id") @db.Uuid
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-
-  @@index([organisationId])
-  @@map("audience_definitions")
-}
-
-model AudienceQuota {
-  id            String   @id @default(uuid()) @db.Uuid
-  campaignId    String   @map("campaign_id") @db.Uuid
-  dimension     String   @db.VarChar(64)
-  bucketKey     String   @map("bucket_key") @db.VarChar(128)
-  targetCount   Int      @map("target_count")
-  reservedCount Int      @default(0) @map("reserved_count")
-  acceptedCount Int      @default(0) @map("accepted_count")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-
-  @@unique([campaignId, dimension, bucketKey])
-  @@map("audience_quotas")
-}
-
-model PanelProfile {
-  id             String    @id @default(uuid()) @db.Uuid
-  userId         String    @unique @map("user_id") @db.Uuid
-  ageBand        String?   @map("age_band") @db.VarChar(32)
-  cityId         String?   @map("city_id") @db.VarChar(64)
-  stateCode      String?   @map("state_code") @db.VarChar(16)
-  languages      Json      @default("[]")
-  interests      Json      @default("[]")
-  profileStatus  String    @default("ACTIVE") @map("profile_status") @db.VarChar(32)
-  lastVerifiedAt DateTime? @map("last_verified_at") @db.Timestamptz(6)
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@map("panel_profiles")
-}
-
+/// Append-only (UPDATE rejected by trigger; DELETE allowed only for erasure). Grant and
+/// withdrawal are separate rows; current state = latest row per subject × purpose × channel.
+/// Supports non-user subjects (waitlist entries, interest lists).
 model ConsentRecord {
-  id            String    @id @default(uuid()) @db.Uuid
-  userId        String    @map("user_id") @db.Uuid
-  purpose       String    @db.VarChar(120)
-  noticeVersion String    @map("notice_version") @db.VarChar(64)
-  status        String    @db.VarChar(32)
-  source        String    @db.VarChar(64)
-  capturedAt    DateTime  @default(now()) @map("captured_at") @db.Timestamptz(6)
-  withdrawnAt   DateTime? @map("withdrawn_at") @db.Timestamptz(6)
-  metadata      Json      @default("{}")
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String?  @map("user_id") @db.Uuid
+  subjectType   String   @map("subject_type") @db.VarChar(32) // USER | WAITLIST_ENTRY | INTEREST
+  subjectId     String   @map("subject_id") @db.Uuid
+  purpose       String   @db.VarChar(64) // terms_of_service | privacy_notice | hunchlabs_marketing | share_with_seller | whatsapp_updates | review_publish | reservation_terms
+  channel       String?  @db.VarChar(16) // email | whatsapp | sms | web
+  action        String   @db.VarChar(16) // GRANTED | WITHDRAWN
+  noticeVersion String   @map("notice_version") @db.VarChar(64)
+  surface       String   @db.VarChar(64) // signup_form | checkout | account_privacy | waitlist | …
+  evidence      Json     @default("{}") // ipHash, uaHash, locale
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  @@index([userId, purpose])
+  @@index([subjectType, subjectId, purpose, channel, createdAt(sort: Desc)])
+  @@index([userId])
   @@map("consent_records")
 }
 
+/// Messaging suppression keyed on a salted contact hash so it also covers non-users and erased
+/// users (Plan 01 §11.2, Plan 03 G7).
 model SuppressionRecord {
   id          String    @id @default(uuid()) @db.Uuid
-  userId      String    @map("user_id") @db.Uuid
+  contactHash String    @map("contact_hash") @db.VarChar(128)
+  channel     String    @db.VarChar(16) // email | sms | whatsapp | all
+  scope       String    @default("marketing") @db.VarChar(32) // marketing | all
   reasonCode  String    @map("reason_code") @db.VarChar(64)
-  scope       String    @db.VarChar(64)
+  userId      String?   @map("user_id") @db.Uuid
+  createdById String?   @map("created_by_id") @db.Uuid
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   expiresAt   DateTime? @map("expires_at") @db.Timestamptz(6)
-  createdById String?   @map("created_by_id") @db.Uuid
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, scope])
+  @@index([contactHash, channel])
   @@map("suppression_records")
 }
 
-// ============================================================================
-// 7. Fieldwork & Immutable Responses
-// ============================================================================
+model DataPrincipalRequest {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String?           @map("user_id") @db.Uuid
+  type        DataRequestType
+  status      DataRequestStatus @default(RECEIVED)
+  details     Json              @default("{}")
+  receivedAt  DateTime          @default(now()) @map("received_at") @db.Timestamptz(6)
+  dueBy       DateTime          @map("due_by") @db.Timestamptz(6) // received + 90 days
+  resolvedAt  DateTime?         @map("resolved_at") @db.Timestamptz(6)
+  handledById String?           @map("handled_by_id") @db.Uuid
 
-model Participation {
-  id                    String              @id @default(uuid()) @db.Uuid
-  campaignId            String              @map("campaign_id") @db.Uuid
-  respondentUserId      String?             @map("respondent_user_id") @db.Uuid
-  supplierId            String?             @map("supplier_id") @db.Uuid
-  supplierReferenceHash String?             @map("supplier_reference_hash") @db.VarChar(128)
-  status                ParticipationStatus @default(INVITED)
-  startedAt             DateTime?           @map("started_at") @db.Timestamptz(6)
-  submittedAt           DateTime?           @map("submitted_at") @db.Timestamptz(6)
-  durationSeconds       Int?                @map("duration_seconds")
-  assignedVariant       String?             @map("assigned_variant") @db.VarChar(64)
-  qualityStatus         QualityStatus       @default(PENDING) @map("quality_status")
-  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  campaign Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  response Response?
-
-  @@index([campaignId, status, submittedAt])
-  @@map("participations")
+  @@index([status, dueBy])
+  @@map("data_principal_requests")
 }
 
-model Response {
-  id                String        @id @default(uuid()) @db.Uuid
-  participationId   String        @unique @map("participation_id") @db.Uuid
-  campaignVersionId String        @map("campaign_version_id") @db.Uuid
-  status            String        @default("SUBMITTED") @db.VarChar(32)
-  submittedAt       DateTime      @default(now()) @map("submitted_at") @db.Timestamptz(6)
-  qualityStatus     QualityStatus @default(PENDING) @map("quality_status")
-  metadata          Json          @default("{}")
-  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+// ---------- Growth records (Plan 01 §11.2 at Plan 03's request: G1, G2, G9) ----------
 
-  participation   Participation    @relation(fields: [participationId], references: [id], onDelete: Cascade)
-  campaignVersion CampaignVersion  @relation(fields: [campaignVersionId], references: [id])
-  answers         ResponseAnswer[]
+model WaitlistEntry {
+  id                 String         @id @default(uuid()) @db.Uuid
+  role               WaitlistRole
+  emailNormalized    String?        @map("email_normalized") @db.VarChar(320)
+  phoneE164          String?        @map("phone_e164") @db.VarChar(20)
+  name               String?        @db.VarChar(160)
+  brand              String?        @db.VarChar(160)
+  categoryHint       String?        @map("category_hint") @db.VarChar(80)
+  city               String?        @db.VarChar(80)
+  audienceSizeBucket String?        @map("audience_size_bucket") @db.VarChar(16)
+  /// Optional public Instagram handle from the seller form (Plan 03 §7.3), without the "@".
+  instagramHandle    String?        @map("instagram_handle") @db.VarChar(64)
+  plannedMonth       String?        @map("planned_month") @db.VarChar(7) // YYYY-MM
+  source             String?        @db.VarChar(64)
+  referrerCode       String?        @map("referrer_code") @db.VarChar(32)
+  anonymousId        String?        @map("anonymous_id") @db.Uuid
+  attribution        Json?
+  score              Int?
+  status             WaitlistStatus @default(WAITING)
+  inviteCodeId       String?        @map("invite_code_id") @db.Uuid
+  convertedUserId    String?        @map("converted_user_id") @db.Uuid
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  @@index([campaignVersionId, qualityStatus, submittedAt])
-  @@map("responses")
+  inviteCode    InviteCode? @relation(fields: [inviteCodeId], references: [id], onDelete: SetNull)
+  convertedUser User?       @relation(fields: [convertedUserId], references: [id], onDelete: SetNull)
+
+  // Dedupe on contact + role (Plan 01 §15.7). NULLs are distinct, so email-only and
+  // phone-only entries both work.
+  @@unique([role, emailNormalized])
+  @@unique([role, phoneE164])
+  @@index([status, score(sort: Desc)])
+  @@map("waitlist_entries")
 }
 
-model ResponseAnswer {
-  id           String @id @default(uuid()) @db.Uuid
-  responseId   String @map("response_id") @db.Uuid
-  questionKey  String @map("question_key") @db.VarChar(64)
+/// Redeeming a SELLER code grants users.seller_access_granted_at. CHECK uses ≤ max_uses (SQL).
+model InviteCode {
+  id          String       @id @default(uuid()) @db.Uuid
+  code        String       @unique @db.VarChar(32)
+  role        WaitlistRole
+  cohort      String?      @db.VarChar(64)
+  maxUses     Int          @default(1) @map("max_uses")
+  uses        Int          @default(0)
+  expiresAt   DateTime?    @map("expires_at") @db.Timestamptz(6)
+  disabledAt  DateTime?    @map("disabled_at") @db.Timestamptz(6)
+  createdById String       @map("created_by_id") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  waitlistEntries WaitlistEntry[]
+
+  @@map("invite_codes")
+}
+
+model ReferralCode {
+  id         String            @id @default(uuid()) @db.Uuid
+  code       String            @unique @db.VarChar(32)
+  ownerType  ReferralOwnerType @map("owner_type")
+  ownerId    String            @map("owner_id") @db.Uuid
+  programme  String            @db.VarChar(32) // seller_to_seller | buyer_to_buyer | creator
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  disabledAt DateTime?         @map("disabled_at") @db.Timestamptz(6)
+
+  attributions ReferralAttribution[]
+
+  @@unique([ownerType, ownerId, programme])
+  @@map("referral_codes")
+}
+
+/// Rewards are paid by the seller fee-credit ledger (SellerFeeCredit), never in cash.
+model ReferralAttribution {
+  id                    String                    @id @default(uuid()) @db.Uuid
+  referralCodeId        String                    @map("referral_code_id") @db.Uuid
+  refereeUserId         String                    @map("referee_user_id") @db.Uuid
+  refereeOrganisationId String?                   @map("referee_organisation_id") @db.Uuid
+  programme             String                    @db.VarChar(32)
+  status                ReferralAttributionStatus @default(PENDING)
+  attributedAt          DateTime                  @default(now()) @map("attributed_at") @db.Timestamptz(6)
+  qualifiedAt           DateTime?                 @map("qualified_at") @db.Timestamptz(6)
+
+  referralCode ReferralCode @relation(fields: [referralCodeId], references: [id])
+  refereeUser  User         @relation(fields: [refereeUserId], references: [id])
+
+  @@unique([programme, refereeUserId])
+  @@map("referral_attributions")
+}
+
+/// Copy of auth.audit_log_entries kept 400 days (CERT-In / DPDP, Plan 01 §8.2).
+model AuthAuditArchive {
+  id           String   @id @default(uuid()) @db.Uuid
+  auditEntryId String   @unique @map("audit_entry_id") @db.Uuid
+  userId       String?  @map("user_id") @db.Uuid
+  action       String   @db.VarChar(64)
+  ipAddress    String?  @map("ip_address") @db.VarChar(64)
+  payload      Json     @default("{}")
+  occurredAt   DateTime @map("occurred_at") @db.Timestamptz(6)
+  archivedAt   DateTime @default(now()) @map("archived_at") @db.Timestamptz(6)
+
+  @@index([occurredAt])
+  @@map("auth_audit_archive")
+}
+
+/// Per-environment ops/release flag overrides (Plan 01 §15.6). Code defaults live in
+/// packages/feature-flags.
+model FeatureFlagOverride {
+  key          String   @id @db.VarChar(64)
   value        Json
-  displayOrder Int    @default(0) @map("display_order")
+  allowUserIds Json?    @map("allow_user_ids")
+  allowOrgIds  Json?    @map("allow_org_ids")
+  reason       String   @db.VarChar(300)
+  updatedById  String   @map("updated_by_id") @db.Uuid
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  response Response @relation(fields: [responseId], references: [id], onDelete: Cascade)
-
-  @@unique([responseId, questionKey])
-  @@map("response_answers")
+  @@map("feature_flag_overrides")
 }
 
 // ============================================================================
-// 8. Pricing, Quotes, Orders & Financial Ledgers
+// Seller organisation & KYB (Plan 02 §3, §9.2)
 // ============================================================================
 
-model PriceBook {
-  id            String          @id @default(uuid()) @db.Uuid
-  code          String          @db.VarChar(64)
-  countryCode   String          @default("IN") @map("country_code") @db.Char(2)
-  currency      String          @default("INR") @db.Char(3)
-  version       Int
-  status        PriceBookStatus @default(DRAFT)
-  effectiveFrom DateTime        @map("effective_from") @db.Timestamptz(6)
-  effectiveTo   DateTime?       @map("effective_to") @db.Timestamptz(6)
-  createdById   String          @map("created_by_id") @db.Uuid
-  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+/// The seller company (brand). Compliance data lives in the 1:1 SellerProfile.
+model Organisation {
+  id                String             @id @default(uuid()) @db.Uuid
+  displayName       String             @map("display_name") @db.VarChar(160)
+  slug              String             @unique @db.VarChar(64) // locked after the first LIVE batch
+  status            OrganisationStatus @default(ACTIVE)
+  slugLockedAt      DateTime?          @map("slug_locked_at") @db.Timestamptz(6)
+  website           String?            @db.VarChar(320)
+  logoAssetId       String?            @map("logo_asset_id") @db.Uuid
+  primaryCategoryId String?            @map("primary_category_id") @db.Uuid
+  /// Plan 03 G22 buckets: audience size, main channels, planned batch month, source.
+  onboardingProfile Json               @default("{}") @map("onboarding_profile")
+  /// Plan 03 G24: cohort, founding-maker, at-risk.
+  adminTags         String[]           @default([]) @map("admin_tags")
+  /// Plan 03 G2 snapshot at creation; no PII.
+  attribution       Json               @default("{}")
+  /// Staff user for pilot orgs created in admin (Plan 01 X-17), else the founding OWNER.
+  createdById       String             @map("created_by_id") @db.Uuid
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  items  PriceBookItem[]
-  quotes CampaignQuote[]
+  primaryCategory      Category?                 @relation(fields: [primaryCategoryId], references: [id])
+  memberships          Membership[]
+  invitations          Invitation[]
+  sellerProfile        SellerProfile?
+  addresses            OrganisationAddress[]
+  slugHistory          OrganisationSlugHistory[]
+  kycChecks            KycCheck[]
+  kybDocuments         KybDocument[]
+  complianceLicences   ComplianceLicence[]
+  payoutAccounts       PayoutAccount[]
+  linkedAccounts       ProviderLinkedAccount[]
+  agreementAcceptances AgreementAcceptance[]
+  assets               Asset[]
+  products             Product[]
+  batchInterests       BatchInterest[]
+  payments             Payment[]
+  providerTransfers    ProviderTransfer[]
+  refunds              Refund[]
+  feeCredits           SellerFeeCredit[]
+  platformCharges      PlatformCharge[]
+  payouts              Payout[]
+  sellerInvoices       SellerInvoice[]
+  platformInvoices     PlatformInvoice[]
+  taxWithholdings      TaxWithholding[]
+  manifests            DispatchManifest[]
+  shipments            Shipment[]
+  grievances           Grievance[]
+  chargebacks          Chargeback[]
+  reviews              Review[]
+  externalPayments     ExternalPayment[]
+  refundObligations    RefundObligation[]
+
+  @@index([createdById])
+  @@index([status])
+  @@map("organisations")
+}
+
+/// Old slugs keep resolving with a 308 redirect (Plan 02 §3.4).
+model OrganisationSlugHistory {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  oldSlug        String   @unique @map("old_slug") @db.VarChar(64)
+  changedById    String   @map("changed_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@map("organisation_slug_history")
+}
+
+/// 1:1 with Organisation. Created NOT_STARTED with the org; KYB fields fill in as drafts.
+model SellerProfile {
+  id                             String                   @id @default(uuid()) @db.Uuid
+  organisationId                 String                   @unique @map("organisation_id") @db.Uuid
+  legalEntityType                LegalEntityType          @map("legal_entity_type")
+  legalName                      String?                  @map("legal_name") @db.VarChar(200) // exactly as on PAN/GST/MCA
+  tradeName                      String?                  @map("trade_name") @db.VarChar(200)
+  panEnc                         Bytes?                   @map("pan_enc")
+  panLast4                       String?                  @map("pan_last4") @db.VarChar(4)
+  panHolderType                  String?                  @map("pan_holder_type") @db.Char(1) // 4th PAN char: P, F, C, …
+  /// HMAC(PAN): one seller org per PAN (abuse control; brands = products).
+  panHash                        String?                  @unique @map("pan_hash") @db.VarChar(128)
+  gstMode                        GstRegistrationMode?     @map("gst_mode")
+  gstin                          String?                  @unique @db.VarChar(15) // null when UNREGISTERED_ENROLLED
+  gstEnrolmentId                 String?                  @map("gst_enrolment_id") @db.VarChar(32)
+  /// Home state (ISO 3166-2:IN suffix, e.g. KA); drives the intra-state-only rule (I-11).
+  gstStateCode                   String                   @map("gst_state_code") @db.Char(2)
+  cinOrLlpin                     String?                  @map("cin_or_llpin") @db.VarChar(32)
+  udyamNumber                    String?                  @map("udyam_number") @db.VarChar(32)
+  registeredAddressId            String?                  @map("registered_address_id") @db.Uuid
+  pickupAddressId                String?                  @map("pickup_address_id") @db.Uuid
+  returnAddressId                String?                  @map("return_address_id") @db.Uuid
+  supportEmail                   String?                  @map("support_email") @db.VarChar(320)
+  supportPhoneE164               String?                  @map("support_phone_e164") @db.VarChar(20)
+  grievanceName                  String?                  @map("grievance_name") @db.VarChar(160)
+  grievanceEmail                 String?                  @map("grievance_email") @db.VarChar(320)
+  grievancePhoneE164             String?                  @map("grievance_phone_e164") @db.VarChar(20)
+  grievanceDesignation           String?                  @map("grievance_designation") @db.VarChar(120)
+  authorisedSignatoryName        String?                  @map("authorised_signatory_name") @db.VarChar(160)
+  authorisedSignatoryDesignation String?                  @map("authorised_signatory_designation") @db.VarChar(120)
+  signatoryPanEnc                Bytes?                   @map("signatory_pan_enc")
+  verificationStatus             SellerVerificationStatus @default(NOT_STARTED) @map("verification_status")
+  submittedAt                    DateTime?                @map("submitted_at") @db.Timestamptz(6)
+  verifiedAt                     DateTime?                @map("verified_at") @db.Timestamptz(6)
+  verifiedById                   String?                  @map("verified_by_id") @db.Uuid
+  tier                           SellerTier               @default(NEW)
+  /// Caps are config (Plan 02 §3.6, D-7); the API sets them from env at creation/tier change.
+  maxLiveBatches                 Int                      @default(1) @map("max_live_batches")
+  maxBatchTargetMinor            BigInt                   @default(15000000) @map("max_batch_target_minor")
+  /// Admin-set Tranche A ceiling for TRUSTED sellers (≤ 7000 bps); null = tier default.
+  maxAdvanceBpsOverride          Int?                     @map("max_advance_bps_override")
+  riskHold                       Boolean                  @default(false) @map("risk_hold") // blocks releases
+  currency                       String                   @default("INR") @db.Char(3)
+  createdAt                      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                      DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation      Organisation         @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  registeredAddress OrganisationAddress? @relation("SellerRegisteredAddress", fields: [registeredAddressId], references: [id])
+  pickupAddress     OrganisationAddress? @relation("SellerPickupAddress", fields: [pickupAddressId], references: [id])
+  returnAddress     OrganisationAddress? @relation("SellerReturnAddress", fields: [returnAddressId], references: [id])
+
+  @@index([verificationStatus])
+  @@map("seller_profiles")
+}
+
+model OrganisationAddress {
+  id             String                  @id @default(uuid()) @db.Uuid
+  organisationId String                  @map("organisation_id") @db.Uuid
+  kind           OrganisationAddressKind
+  line1          String                  @db.VarChar(200)
+  line2          String?                 @db.VarChar(200)
+  city           String                  @db.VarChar(80)
+  district       String?                 @db.VarChar(80)
+  stateCode      String                  @map("state_code") @db.Char(2)
+  pincode        String                  @db.Char(6)
+  verifiedFrom   String?                 @map("verified_from") @db.VarChar(16) // GSTIN | MCA | MANUAL
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation  Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  registeredFor SellerProfile[] @relation("SellerRegisteredAddress")
+  pickupFor     SellerProfile[] @relation("SellerPickupAddress")
+  returnFor     SellerProfile[] @relation("SellerReturnAddress")
+
+  @@index([organisationId, kind])
+  @@map("organisation_addresses")
+}
+
+/// Append-only evidence of every verification call (UPDATE only while PENDING; no DELETE).
+model KycCheck {
+  id             String         @id @default(uuid()) @db.Uuid
+  organisationId String         @map("organisation_id") @db.Uuid
+  subjectType    String         @map("subject_type") @db.VarChar(32) // SELLER_PROFILE | PAYOUT_ACCOUNT | LICENCE
+  subjectId      String         @map("subject_id") @db.Uuid
+  checkType      KycCheckType   @map("check_type")
+  provider       String         @db.VarChar(32)
+  providerRef    String?        @map("provider_ref") @db.VarChar(128)
+  status         KycCheckStatus @default(PENDING)
+  nameMatchScore Int?           @map("name_match_score") // 0–100
+  resultSummary  Json           @default("{}") @map("result_summary") // redacted: no raw PAN/account number
+  requestHash    String         @map("request_hash") @db.VarChar(128)
+  performedAt    DateTime       @default(now()) @map("performed_at") @db.Timestamptz(6)
+  expiresAt      DateTime?      @map("expires_at") @db.Timestamptz(6)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@index([organisationId, checkType, performedAt(sort: Desc)])
+  @@map("kyc_checks")
+}
+
+model KybDocument {
+  id              String            @id @default(uuid()) @db.Uuid
+  organisationId  String            @map("organisation_id") @db.Uuid
+  docType         String            @map("doc_type") @db.VarChar(64) // PARTNERSHIP_DEED | COI | FSSAI_CERT | CANCELLED_CHEQUE | …
+  assetId         String            @map("asset_id") @db.Uuid
+  status          KybDocumentStatus @default(PENDING)
+  reviewedById    String?           @map("reviewed_by_id") @db.Uuid
+  reviewedAt      DateTime?         @map("reviewed_at") @db.Timestamptz(6)
+  rejectionReason String?           @map("rejection_reason") @db.VarChar(500)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  asset        Asset        @relation(fields: [assetId], references: [id])
+
+  @@index([organisationId, status])
+  @@map("kyb_documents")
+}
+
+/// FSSAI, cosmetics manufacturing licence, BIS R-number…
+model ComplianceLicence {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  organisationId     String                    @map("organisation_id") @db.Uuid
+  licenceType        String                    @map("licence_type") @db.VarChar(32) // FSSAI | COSMETICS_MFG | BIS_R
+  number             String                    @db.VarChar(64)
+  issuedTo           String                    @map("issued_to") @db.VarChar(200)
+  validFrom          DateTime?                 @map("valid_from") @db.Timestamptz(6)
+  validUntil         DateTime?                 @map("valid_until") @db.Timestamptz(6)
+  scope              Json                      @default("{}") // FSSAI kind of business, premises address
+  verificationStatus LicenceVerificationStatus @default(PENDING) @map("verification_status")
+  documentAssetId    String?                   @map("document_asset_id") @db.Uuid
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@unique([licenceType, number])
+  @@index([organisationId])
+  @@map("compliance_licences")
+}
+
+/// + partial unique (organisation_id) WHERE is_primary AND status <> 'DISABLED' (SQL).
+model PayoutAccount {
+  id                  String              @id @default(uuid()) @db.Uuid
+  organisationId      String              @map("organisation_id") @db.Uuid
+  accountHolderName   String              @map("account_holder_name") @db.VarChar(200)
+  accountNumberEnc    Bytes               @map("account_number_enc")
+  accountLast4        String              @map("account_last4") @db.VarChar(4)
+  ifsc                String              @db.Char(11)
+  status              PayoutAccountStatus @default(PENDING_VERIFICATION)
+  verificationCheckId String?             @map("verification_check_id") @db.Uuid
+  isPrimary           Boolean             @default(false) @map("is_primary")
+  /// No releases to a newly changed account for 72 h (Plan 02 §8.1).
+  coolingOffUntil     DateTime?           @map("cooling_off_until") @db.Timestamptz(6)
+  verifiedAt          DateTime?           @map("verified_at") @db.Timestamptz(6)
+  createdById         String              @map("created_by_id") @db.Uuid
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation   Organisation            @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  linkedAccounts ProviderLinkedAccount[]
+  payouts        Payout[]
+
+  @@index([organisationId, status])
+  @@map("payout_accounts")
+}
+
+/// Seller's sub-merchant / linked account / vendor at the payment aggregator.
+model ProviderLinkedAccount {
+  id                String              @id @default(uuid()) @db.Uuid
+  organisationId    String              @map("organisation_id") @db.Uuid
+  provider          String              @db.VarChar(32)
+  providerAccountId String              @map("provider_account_id") @db.VarChar(128)
+  status            LinkedAccountStatus @default(CREATED)
+  payoutAccountId   String              @map("payout_account_id") @db.Uuid
+  activatedAt       DateTime?           @map("activated_at") @db.Timestamptz(6)
+  lastSyncedAt      DateTime?           @map("last_synced_at") @db.Timestamptz(6)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation  Organisation       @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  payoutAccount PayoutAccount      @relation(fields: [payoutAccountId], references: [id])
+  transfers     ProviderTransfer[]
+  payouts       Payout[]
+
+  @@unique([provider, providerAccountId])
+  @@index([organisationId, status])
+  @@map("provider_linked_accounts")
+}
+
+/// Seller agreement, CP E-Com Rule 6 undertaking, PA sub-merchant terms. Append-only.
+model AgreementAcceptance {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  organisationId  String?  @map("organisation_id") @db.Uuid
+  documentCode    String   @map("document_code") @db.VarChar(64)
+  documentVersion String   @map("document_version") @db.VarChar(32)
+  acceptedAt      DateTime @default(now()) @map("accepted_at") @db.Timestamptz(6)
+  ipHash          String   @map("ip_hash") @db.VarChar(128)
+  userAgentHash   String   @map("user_agent_hash") @db.VarChar(128)
+
+  user         User          @relation(fields: [userId], references: [id])
+  organisation Organisation? @relation(fields: [organisationId], references: [id])
+
+  @@index([organisationId, documentCode])
+  @@index([userId])
+  @@map("agreement_acceptances")
+}
+
+// ============================================================================
+// Catalogue & media (Plan 02 §4)
+// ============================================================================
+
+model Category {
+  id                   String           @id @default(uuid()) @db.Uuid
+  parentId             String?          @map("parent_id") @db.Uuid
+  slug                 String           @unique @db.VarChar(80)
+  name                 String           @db.VarChar(120)
+  description          String?          @db.VarChar(500)
+  status               CategoryStatus   @default(ACTIVE)
+  fulfilmentClass      FulfilmentClass? @map("fulfilment_class")
+  preorderEnabled      Boolean          @default(false) @map("preorder_enabled")
+  /// Key into packages/contracts catalog compliance registry (e.g. `food_packaged@1`).
+  complianceSchemaId   String?          @map("compliance_schema_id") @db.VarChar(64)
+  requiredLicenceTypes String[]         @default([]) @map("required_licence_types")
+  sortOrder            Int              @default(0) @map("sort_order")
+  config               Json             @default("{}")
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  parent        Category?      @relation("CategoryTree", fields: [parentId], references: [id])
+  children      Category[]     @relation("CategoryTree")
+  products      Product[]
+  organisations Organisation[]
+
+  @@index([parentId])
+  @@index([status])
+  @@map("categories")
+}
+
+/// Uploaded files. Public catalogue media → R2 public bucket; private documents → Supabase
+/// Storage (Mumbai) via short-lived signed URLs (Plan 02 §4.6).
+model Asset {
+  id                String                @id @default(uuid()) @db.Uuid
+  organisationId    String?               @map("organisation_id") @db.Uuid
+  uploadedById      String                @map("uploaded_by_id") @db.Uuid
+  purpose           AssetPurpose
+  visibility        AssetVisibility       @default(PRIVATE)
+  storageProvider   String                @default("cloudflare_r2") @map("storage_provider") @db.VarChar(32) // cloudflare_r2 | supabase_storage
+  bucket            String                @db.VarChar(128)
+  storageKey        String                @unique @map("storage_key") @db.VarChar(512)
+  mimeType          String                @map("mime_type") @db.VarChar(128)
+  sizeBytes         BigInt                @map("size_bytes")
+  sha256            String                @db.VarChar(64)
+  widthPx           Int?                  @map("width_px")
+  heightPx          Int?                  @map("height_px")
+  durationMs        Int?                  @map("duration_ms")
+  scanStatus        AssetScanStatus       @default(PENDING) @map("scan_status")
+  moderationStatus  MediaModerationStatus @default(PENDING) @map("moderation_status")
+  uploadCompletedAt DateTime?             @map("upload_completed_at") @db.Timestamptz(6)
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation Organisation?  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  productMedia ProductMedia[]
+  kybDocuments KybDocument[]
+
+  @@index([organisationId, createdAt(sort: Desc)])
+  @@index([uploadedById])
+  @@map("assets")
+}
+
+model Product {
+  id                      String        @id @default(uuid()) @db.Uuid
+  organisationId          String        @map("organisation_id") @db.Uuid
+  categoryId              String        @map("category_id") @db.Uuid
+  slug                    String        @db.VarChar(80)
+  title                   String        @db.VarChar(80)
+  brandName               String        @map("brand_name") @db.VarChar(120)
+  shortDescription        String        @map("short_description") @db.VarChar(160)
+  description             String        @db.Text // markdown subset
+  story                   String?       @db.Text // maker story (Plan 03 G4)
+  countryOfOrigin         String        @default("IN") @map("country_of_origin") @db.Char(2)
+  hsnCode                 String        @map("hsn_code") @db.VarChar(8) // seller-declared [CA]
+  gstRateBps              Int           @map("gst_rate_bps") // seller-declared, GST on goods
+  manufacturerName        String        @map("manufacturer_name") @db.VarChar(200)
+  manufacturerAddress     String        @map("manufacturer_address") @db.VarChar(500)
+  packerName              String?       @map("packer_name") @db.VarChar(200)
+  packerAddress           String?       @map("packer_address") @db.VarChar(500)
+  complianceSchemaId      String?       @map("compliance_schema_id") @db.VarChar(64)
+  complianceSchemaVersion Int?          @map("compliance_schema_version")
+  /// Validated against Category.complianceSchemaId (Plan 02 §4.3).
+  complianceAttributes    Json          @default("{}") @map("compliance_attributes")
+  /// Marketing claims needing substantiation review.
+  claims                  Json          @default("[]")
+  status                  ProductStatus @default(DRAFT)
+  approvedRevision        Int           @default(0) @map("approved_revision")
+  currentRevision         Int           @default(1) @map("current_revision")
+  needsComplianceUpdate   Boolean       @default(false) @map("needs_compliance_update")
+  submittedAt             DateTime?     @map("submitted_at") @db.Timestamptz(6)
+  approvedAt              DateTime?     @map("approved_at") @db.Timestamptz(6)
+  archivedAt              DateTime?     @map("archived_at") @db.Timestamptz(6)
+  createdById             String        @map("created_by_id") @db.Uuid
+  createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation   Organisation     @relation(fields: [organisationId], references: [id])
+  category       Category         @relation(fields: [categoryId], references: [id])
+  variants       ProductVariant[]
+  media          ProductMedia[]
+  batches        Batch[]
+  batchInterests BatchInterest[]
+
+  @@unique([organisationId, slug])
+  @@unique([id, organisationId])
+  @@index([organisationId, status])
+  @@index([categoryId, status])
+  @@map("products")
+}
+
+/// A sellable SKU. `mrpMinor` is the printed MRP, inclusive of all taxes.
+model ProductVariant {
+  id                  String               @id @default(uuid()) @db.Uuid
+  organisationId      String               @map("organisation_id") @db.Uuid
+  productId           String               @map("product_id") @db.Uuid
+  sku                 String               @db.VarChar(64)
+  name                String               @db.VarChar(120) // "60 g pouch", "M / Charcoal"
+  attributes          Json                 @default("{}") // {size:"M", colour:"Charcoal"} | {flavour:"Peri-peri"}
+  netQuantityValue    Int                  @map("net_quantity_value")
+  netQuantityUnit     String               @map("net_quantity_unit") @db.VarChar(8) // g | kg | ml | l | N
+  mrpMinor            BigInt               @map("mrp_minor")
+  currency            String               @default("INR") @db.Char(3)
+  shippingWeightGrams Int                  @map("shipping_weight_grams")
+  lengthMm            Int                  @map("length_mm")
+  widthMm             Int                  @map("width_mm")
+  heightMm            Int                  @map("height_mm")
+  status              ProductVariantStatus @default(ACTIVE)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  product       Product        @relation(fields: [productId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  media         ProductMedia[]
+  tiers         BatchTier[]
+  preorderItems PreorderItem[]
+
+  @@unique([organisationId, sku])
+  @@unique([id, organisationId])
+  @@index([productId])
+  @@map("product_variants")
+}
+
+model ProductMedia {
+  id               String                @id @default(uuid()) @db.Uuid
+  organisationId   String                @map("organisation_id") @db.Uuid
+  productId        String                @map("product_id") @db.Uuid
+  variantId        String?               @map("variant_id") @db.Uuid
+  assetId          String                @map("asset_id") @db.Uuid
+  role             MediaRole
+  altText          String                @map("alt_text") @db.VarChar(240)
+  displayOrder     Int                   @default(0) @map("display_order")
+  /// "3D render / prototype" disclosure badge.
+  isRender         Boolean               @default(false) @map("is_render")
+  moderationStatus MediaModerationStatus @default(PENDING) @map("moderation_status")
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  product Product         @relation(fields: [productId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id])
+  asset   Asset           @relation(fields: [assetId], references: [id])
+
+  @@index([productId, role, displayOrder])
+  @@map("product_media")
+}
+
+// ============================================================================
+// Batches (Plan 02 §5)
+// ============================================================================
+
+/// One production run (funding round) of one product.
+model Batch {
+  id                     String           @id @default(uuid()) @db.Uuid
+  organisationId         String           @map("organisation_id") @db.Uuid
+  productId              String           @map("product_id") @db.Uuid
+  number                 Int // Batch #1, #2 … per product
+  /// 8-char share code (`/b/:publicCode`), never reused.
+  publicCode             String           @unique @map("public_code") @db.VarChar(16)
+  status                 BatchStatus      @default(DRAFT)
+  currentTermsVersionId  String?          @unique @map("current_terms_version_id") @db.Uuid
+  paymentMode            BatchPaymentMode @default(HELD_UPFRONT) @map("payment_mode")
+  currency               String           @default("INR") @db.Char(3)
+  /// Copied from the published terms; enables the atomic I-4 capacity check on this row.
+  maxUnits               Int?             @map("max_units")
+  // Live counters (denormalised, recomputable; updated in the triggering transaction; I-3).
+  reservedUnits          Int              @default(0) @map("reserved_units")
+  committedUnits         Int              @default(0) @map("committed_units")
+  committedCapitalMinor  BigInt           @default(0) @map("committed_capital_minor")
+  confirmedPreorderCount Int              @default(0) @map("confirmed_preorder_count")
+  /// RESERVE_THEN_PAY only; shown as "reserved, not paid", never on the funding bar.
+  reservedCapitalMinor   BigInt           @default(0) @map("reserved_capital_minor")
+  paymentWindowEndsAt    DateTime?        @map("payment_window_ends_at") @db.Timestamptz(6)
+  thresholdReachedAt     DateTime?        @map("threshold_reached_at") @db.Timestamptz(6)
+  closeRequestedAt       DateTime?        @map("close_requested_at") @db.Timestamptz(6)
+  /// Early close: now + 24 h notice (Plan 02 §5.4).
+  scheduledCloseAt       DateTime?        @map("scheduled_close_at") @db.Timestamptz(6)
+  publishedAt            DateTime?        @map("published_at") @db.Timestamptz(6)
+  openedAt               DateTime?        @map("opened_at") @db.Timestamptz(6)
+  closedAt               DateTime?        @map("closed_at") @db.Timestamptz(6)
+  fundedAt               DateTime?        @map("funded_at") @db.Timestamptz(6)
+  failedAt               DateTime?        @map("failed_at") @db.Timestamptz(6)
+  productionStartedAt    DateTime?        @map("production_started_at") @db.Timestamptz(6)
+  dispatchStartedAt      DateTime?        @map("dispatch_started_at") @db.Timestamptz(6)
+  dispatchedAt           DateTime?        @map("dispatched_at") @db.Timestamptz(6)
+  deliveredAt            DateTime?        @map("delivered_at") @db.Timestamptz(6)
+  settledAt              DateTime?        @map("settled_at") @db.Timestamptz(6)
+  cancelledAt            DateTime?        @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason           String?          @map("cancel_reason") @db.VarChar(500)
+  cancelledById          String?          @map("cancelled_by_id") @db.Uuid
+  riskHold               Boolean          @default(false) @map("risk_hold")
+  /// Set once ≥ 10 % or ≥ 10 buyers; never cleared (Plan 03 D11).
+  progressPublicAt       DateTime?        @map("progress_public_at") @db.Timestamptz(6)
+  featuredUntil          DateTime?        @map("featured_until") @db.Timestamptz(6)
+  /// "Sponsored" is labelled on every surface (CP E-Com rule 4(12)).
+  isSponsored            Boolean          @default(false) @map("is_sponsored")
+  adminTags              String[]         @default([]) @map("admin_tags")
+  createdById            String           @map("created_by_id") @db.Uuid
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  product           Product             @relation(fields: [productId, organisationId], references: [id, organisationId])
+  currentTerms      BatchTermsVersion?  @relation("BatchCurrentTerms", fields: [currentTermsVersionId], references: [id])
+  termsVersions     BatchTermsVersion[] @relation("BatchTermsVersions")
+  preorders         Preorder[]
+  amendments        BatchAmendment[]
+  updates           BatchUpdate[]
+  interests         BatchInterest[]
+  manifest          DispatchManifest?
+  payouts           Payout[]
+  providerTransfers ProviderTransfer[]
+  refunds           Refund[]
+
+  @@unique([productId, number])
+  @@unique([id, organisationId])
+  @@index([status, organisationId])
+  @@map("batches")
+}
+
+/// Immutable once PUBLISHED (trigger). `snapshot` is the canonical render the buyer accepts;
+/// `checksumSha256` = sha256(RFC 8785 canonical JSON of snapshot) (I-8).
+model BatchTermsVersion {
+  id                      String             @id @default(uuid()) @db.Uuid
+  batchId                 String             @map("batch_id") @db.Uuid
+  organisationId          String             @map("organisation_id") @db.Uuid
+  major                   Int
+  minor                   Int
+  status                  TermsVersionStatus @default(DRAFT)
+  currency                String             @default("INR") @db.Char(3)
+  /// GST-inclusive goods value needed (excludes delivery fees).
+  targetCapitalMinor      BigInt             @map("target_capital_minor")
+  moqUnits                Int                @map("moq_units")
+  maxUnits                Int                @map("max_units")
+  maxUnitsPerBuyer        Int                @map("max_units_per_buyer")
+  opensAt                 DateTime           @map("opens_at") @db.Timestamptz(6)
+  cutoffAt                DateTime           @map("cutoff_at") @db.Timestamptz(6)
+  estProductionStartAt    DateTime           @map("est_production_start_at") @db.Timestamptz(6)
+  estDispatchFrom         DateTime           @map("est_dispatch_from") @db.Timestamptz(6)
+  estDispatchBy           DateTime           @map("est_dispatch_by") @db.Timestamptz(6)
+  dispatchDeadlineAt      DateTime           @map("dispatch_deadline_at") @db.Timestamptz(6)
+  refundPolicyCode        String             @map("refund_policy_code") @db.VarChar(64)
+  returnPolicyCode        String             @map("return_policy_code") @db.VarChar(64)
+  returnWindowDays        Int                @default(7) @map("return_window_days")
+  // Release policy (Plan 02 §6.4, round 2): Σ bps = 10000 (CHECK).
+  advanceBps              Int                @default(0) @map("advance_bps")
+  dispatchBps             Int                @map("dispatch_bps")
+  holdbackBps             Int                @default(1000) @map("holdback_bps")
+  advanceRequiresPo       Boolean            @default(true) @map("advance_requires_po")
+  buyerProtectionCapMinor BigInt             @default(500000) @map("buyer_protection_cap_minor")
+  /// ≤ ₹10,000 per pre-order when advanceBps > 0 (rule 4).
+  maxPreorderTotalMinor   BigInt?            @map("max_preorder_total_minor")
+  platformFeeBookId       String             @map("platform_fee_book_id") @db.Uuid
+  platformFeeBookVersion  Int                @map("platform_fee_book_version")
+  commissionBps           Int                @map("commission_bps")
+  /// Platform buyer-terms document version the batch is bound to.
+  buyerTermsDocVersion    String             @map("buyer_terms_doc_version") @db.VarChar(32)
+  snapshot                Json               @default("{}")
+  checksumSha256          String?            @map("checksum_sha256") @db.Char(64)
+  publishedAt             DateTime?          @map("published_at") @db.Timestamptz(6)
+  publishedById           String?            @map("published_by_id") @db.Uuid
+  supersededAt            DateTime?          @map("superseded_at") @db.Timestamptz(6)
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  batch           Batch               @relation("BatchTermsVersions", fields: [batchId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  currentOfBatch  Batch?              @relation("BatchCurrentTerms")
+  platformFeeBook PriceBook           @relation(fields: [platformFeeBookId], references: [id])
+  tiers           BatchTier[]
+  zones           BatchDeliveryZone[]
+  preorders       Preorder[]
+
+  @@unique([batchId, major, minor])
+  @@unique([id, batchId, organisationId])
+  @@index([batchId, status])
+  @@map("batch_terms_versions")
+}
+
+/// Belongs to a terms version, so price changes create a new version. Rows of a non-DRAFT
+/// version are immutable (trigger).
+model BatchTier {
+  id             String   @id @default(uuid()) @db.Uuid
+  termsVersionId String   @map("terms_version_id") @db.Uuid
+  batchId        String   @map("batch_id") @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  variantId      String   @map("variant_id") @db.Uuid
+  code           String   @db.VarChar(32)
+  label          String   @db.VarChar(120) // "10-pack Starter Carton"
+  unitsPerItem   Int      @map("units_per_item") // base units consumed
+  priceMinor     BigInt   @map("price_minor") // GST-inclusive selling price per item
+  mrpMinor       BigInt   @map("mrp_minor") // ≥ priceMinor (I-10)
+  currency       String   @default("INR") @db.Char(3)
+  maxQtyPerBuyer Int      @map("max_qty_per_buyer")
+  maxItems       Int?     @map("max_items")
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  termsVersion  BatchTermsVersion @relation(fields: [termsVersionId, batchId, organisationId], references: [id, batchId, organisationId], onDelete: Cascade)
+  variant       ProductVariant    @relation(fields: [variantId, organisationId], references: [id, organisationId])
+  preorderItems PreorderItem[]
+
+  @@unique([termsVersionId, code])
+  @@index([batchId])
+  @@map("batch_tiers")
+}
+
+model BatchDeliveryZone {
+  id               String   @id @default(uuid()) @db.Uuid
+  termsVersionId   String   @map("terms_version_id") @db.Uuid
+  batchId          String   @map("batch_id") @db.Uuid
+  organisationId   String   @map("organisation_id") @db.Uuid
+  code             String   @db.VarChar(32) // "BLR", "KA", "ROI"
+  label            String   @db.VarChar(120)
+  /// {states:["KA"]} | {pincodePrefixes:["560"]} | {pincodes:[…]}; first match wins (sortOrder).
+  rule             Json
+  deliveryFeeMinor BigInt   @map("delivery_fee_minor") // per pre-order, GST-inclusive; 0 = free
+  currency         String   @default("INR") @db.Char(3)
+  estTransitDays   Int      @map("est_transit_days")
+  sortOrder        Int      @default(0) @map("sort_order")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  termsVersion BatchTermsVersion @relation(fields: [termsVersionId, batchId, organisationId], references: [id, batchId, organisationId], onDelete: Cascade)
+
+  @@unique([termsVersionId, code])
+  @@index([batchId])
+  @@map("batch_delivery_zones")
+}
+
+/// Cutoff extension, dispatch delay, early close (Plan 02 §5.6).
+model BatchAmendment {
+  id                 String            @id @default(uuid()) @db.Uuid
+  batchId            String            @map("batch_id") @db.Uuid
+  organisationId     String            @map("organisation_id") @db.Uuid
+  type               AmendmentType
+  fromValue          Json              @map("from_value")
+  toValue            Json              @map("to_value")
+  reason             String            @db.VarChar(1000)
+  evidenceAssetIds   String[]          @default([]) @map("evidence_asset_ids")
+  buyerResponseDueAt DateTime?         @map("buyer_response_due_at") @db.Timestamptz(6)
+  defaultOutcome     AmendmentOutcome? @map("default_outcome")
+  appliedAt          DateTime?         @map("applied_at") @db.Timestamptz(6)
+  createdById        String            @map("created_by_id") @db.Uuid
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  batch     Batch                    @relation(fields: [batchId], references: [id])
+  responses BatchAmendmentResponse[]
+
+  @@index([batchId, createdAt])
+  @@map("batch_amendments")
+}
+
+/// A buyer's CONTINUE/REFUND choice on an adverse amendment (`/me/preorders/:id/amendment-response`).
+model BatchAmendmentResponse {
+  id          String           @id @default(uuid()) @db.Uuid
+  amendmentId String           @map("amendment_id") @db.Uuid
+  preorderId  String           @map("preorder_id") @db.Uuid
+  buyerUserId String           @map("buyer_user_id") @db.Uuid
+  outcome     AmendmentOutcome
+  /// True when the default applied because the buyer did not answer in time.
+  isDefault   Boolean          @default(false) @map("is_default")
+  respondedAt DateTime         @default(now()) @map("responded_at") @db.Timestamptz(6)
+
+  amendment BatchAmendment @relation(fields: [amendmentId], references: [id])
+  preorder  Preorder       @relation(fields: [preorderId], references: [id])
+  buyer     User           @relation(fields: [buyerUserId], references: [id])
+
+  @@unique([amendmentId, preorderId])
+  @@map("batch_amendment_responses")
+}
+
+/// Production updates buyers see.
+model BatchUpdate {
+  id             String   @id @default(uuid()) @db.Uuid
+  batchId        String   @map("batch_id") @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  title          String   @db.VarChar(160)
+  body           String   @db.Text
+  mediaAssetIds  String[] @default([]) @map("media_asset_ids")
+  visibility     String   @default("BUYERS") @db.VarChar(16) // BUYERS | PUBLIC
+  postedById     String   @map("posted_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  batch Batch @relation(fields: [batchId], references: [id])
+
+  @@index([batchId, createdAt(sort: Desc)])
+  @@map("batch_updates")
+}
+
+/// RESERVE_THEN_PAY: the buyer paid the seller directly (seller's own PG link/UPI). HunchLabs
+/// never holds it, so there is no BUYER_LIABILITY journal — memo only.
+model ExternalPayment {
+  id              String   @id @default(uuid()) @db.Uuid
+  preorderId      String   @unique @map("preorder_id") @db.Uuid
+  organisationId  String   @map("organisation_id") @db.Uuid
+  method          String   @db.VarChar(32)
+  providerRef     String   @map("provider_ref") @db.VarChar(128)
+  amountMinor     BigInt   @map("amount_minor")
+  currency        String   @default("INR") @db.Char(3)
+  paidAt          DateTime @map("paid_at") @db.Timestamptz(6)
+  recordedById    String   @map("recorded_by_id") @db.Uuid
+  evidenceAssetId String?  @map("evidence_asset_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  preorder     Preorder     @relation(fields: [preorderId], references: [id])
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@map("external_payments")
+}
+
+/// Seller-owed refunds in RESERVE_THEN_PAY (and any seller-side refund). Deadlines follow the
+/// BUDS rule: start ≤ 24 h, complete ≤ 15 days after the trigger.
+model RefundObligation {
+  id             String                 @id @default(uuid()) @db.Uuid
+  preorderId     String                 @map("preorder_id") @db.Uuid
+  organisationId String                 @map("organisation_id") @db.Uuid
+  amountMinor    BigInt                 @map("amount_minor")
+  currency       String                 @default("INR") @db.Char(3)
+  dueStartBy     DateTime               @map("due_start_by") @db.Timestamptz(6)
+  dueCompleteBy  DateTime               @map("due_complete_by") @db.Timestamptz(6)
+  status         RefundObligationStatus @default(PENDING)
+  proofAssetId   String?                @map("proof_asset_id") @db.Uuid
+  escalatedAt    DateTime?              @map("escalated_at") @db.Timestamptz(6)
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  preorder     Preorder     @relation(fields: [preorderId], references: [id])
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@index([status, dueCompleteBy])
+  @@map("refund_obligations")
+}
+
+/// Plan 03 G5 "notify me". Never counted as demand, never shown as pre-orders (§14.3-4).
+/// + partial unique (batch_id, contact_ref) WHERE cancelled_at IS NULL (SQL).
+model BatchInterest {
+  id                  String    @id @default(uuid()) @db.Uuid
+  batchId             String?   @map("batch_id") @db.Uuid
+  productId           String    @map("product_id") @db.Uuid
+  organisationId      String    @map("organisation_id") @db.Uuid
+  userId              String?   @map("user_id") @db.Uuid
+  /// Salted hash of the contact (no raw PII here); the contact itself lives with consent.
+  contactRef          String?   @map("contact_ref") @db.VarChar(128)
+  channel             String    @db.VarChar(16) // email | sms | whatsapp
+  consentRecordId     String    @map("consent_record_id") @db.Uuid
+  notifiedAt          DateTime? @map("notified_at") @db.Timestamptz(6)
+  convertedPreorderId String?   @map("converted_preorder_id") @db.Uuid
+  cancelledAt         DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  batch        Batch?       @relation(fields: [batchId], references: [id])
+  product      Product      @relation(fields: [productId], references: [id])
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@index([productId])
+  @@index([batchId])
+  @@map("batch_interests")
+}
+
+/// Seeded from the India Post open dataset; read-only reference.
+model PincodeDirectory {
+  pincode        String @id @db.Char(6)
+  district       String @db.VarChar(80)
+  stateCode      String @map("state_code") @db.Char(2)
+  deliveryStatus String @default("DELIVERY") @map("delivery_status") @db.VarChar(16)
+
+  @@index([stateCode])
+  @@map("pincode_directory")
+}
+
+// ============================================================================
+// Buyers & pre-orders (Plan 02 §9.2)
+// ============================================================================
+
+/// Buyer shipping address book. + partial unique (user_id) WHERE is_default AND deleted_at IS NULL.
+model Address {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  label          String?   @db.VarChar(40)
+  name           String    @db.VarChar(160)
+  phoneE164      String    @map("phone_e164") @db.VarChar(20)
+  line1          String    @db.VarChar(200)
+  line2          String?   @db.VarChar(200)
+  landmark       String?   @db.VarChar(120)
+  city           String    @db.VarChar(80)
+  district       String?   @db.VarChar(80)
+  stateCode      String    @map("state_code") @db.Char(2)
+  pincode        String    @db.Char(6)
+  /// For duplicate/cluster detection (Plan 02 §8.2).
+  normalisedHash String    @map("normalised_hash") @db.VarChar(128)
+  isDefault      Boolean   @default(false) @map("is_default")
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user      User       @relation(fields: [userId], references: [id])
+  preorders Preorder[]
+
+  @@index([userId])
+  @@index([normalisedHash])
+  @@map("addresses")
+}
+
+/// I-9 totals are CHECK constraints plus a deferred trigger (Σ line totals = items subtotal).
+model Preorder {
+  id                      String             @id @default(uuid()) @db.Uuid
+  number                  String             @unique @db.VarChar(32) // "HL-PO-26-000123"
+  batchId                 String             @map("batch_id") @db.Uuid
+  organisationId          String             @map("organisation_id") @db.Uuid
+  termsVersionId          String             @map("terms_version_id") @db.Uuid
+  /// Checksum of the accepted terms (shown on the receipt).
+  termsChecksumSha256     String             @map("terms_checksum_sha256") @db.Char(64)
+  buyerUserId             String             @map("buyer_user_id") @db.Uuid
+  addressId               String?            @map("address_id") @db.Uuid
+  /// Frozen at payment; PII, masked to the seller until LOCKED.
+  shippingAddressSnapshot Json               @map("shipping_address_snapshot")
+  deliveryZoneCode        String             @map("delivery_zone_code") @db.VarChar(32)
+  buyerStateCode          String             @map("buyer_state_code") @db.Char(2)
+  status                  PreorderStatus     @default(PENDING_PAYMENT)
+  currency                String             @default("INR") @db.Char(3)
+  itemsSubtotalMinor      BigInt             @map("items_subtotal_minor")
+  deliveryFeeMinor        BigInt             @map("delivery_fee_minor")
+  totalMinor              BigInt             @map("total_minor")
+  units                   Int // Σ quantity × unitsPerItem
+  paidMinor               BigInt             @default(0) @map("paid_minor")
+  refundedMinor           BigInt             @default(0) @map("refunded_minor")
+  /// PENDING_PAYMENT hold (15 min default).
+  reservationExpiresAt    DateTime?          @map("reservation_expires_at") @db.Timestamptz(6)
+  confirmedAt             DateTime?          @map("confirmed_at") @db.Timestamptz(6)
+  lockedAt                DateTime?          @map("locked_at") @db.Timestamptz(6)
+  completedAt             DateTime?          @map("completed_at") @db.Timestamptz(6)
+  cancelledAt             DateTime?          @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason            String?            @map("cancel_reason") @db.VarChar(500)
+  /// HELD ⇒ excluded from committed capital until reviewed (§8.2).
+  riskStatus              PreorderRiskStatus @default(CLEAR) @map("risk_status")
+  /// Plan 03 attribution {channel, shareCode, referralCode, utm…}; no PII.
+  attribution             Json               @default("{}")
+  /// Plan 03 G4 "recent pre-orders" ticker (initial + city only).
+  publicDisplayConsent    Boolean            @default(false) @map("public_display_consent")
+  idempotencyKey          String             @unique @map("idempotency_key") @db.VarChar(128)
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  batch              Batch                    @relation(fields: [batchId, organisationId], references: [id, organisationId])
+  termsVersion       BatchTermsVersion        @relation(fields: [termsVersionId, batchId, organisationId], references: [id, batchId, organisationId])
+  buyer              User                     @relation(fields: [buyerUserId], references: [id])
+  address            Address?                 @relation(fields: [addressId], references: [id])
+  items              PreorderItem[]
+  payments           Payment[]
+  refunds            Refund[]
+  shipment           Shipment?
+  grievances         Grievance[]
+  chargebacks        Chargeback[]
+  review             Review?
+  externalPayment    ExternalPayment?
+  refundObligations  RefundObligation[]
+  sellerInvoices     SellerInvoice[]
+  amendmentResponses BatchAmendmentResponse[]
+
+  @@unique([id, organisationId])
+  @@index([batchId, status])
+  @@index([buyerUserId, createdAt(sort: Desc)])
+  @@index([organisationId, status])
+  @@map("preorders")
+}
+
+model PreorderItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  preorderId     String   @map("preorder_id") @db.Uuid
+  tierId         String   @map("tier_id") @db.Uuid
+  variantId      String   @map("variant_id") @db.Uuid
+  quantity       Int
+  unitsPerItem   Int      @map("units_per_item")
+  unitPriceMinor BigInt   @map("unit_price_minor")
+  lineTotalMinor BigInt   @map("line_total_minor")
+  currency       String   @default("INR") @db.Char(3)
+  // Snapshots for invoicing.
+  hsnCode        String   @map("hsn_code") @db.VarChar(8)
+  gstRateBps     Int      @map("gst_rate_bps")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  preorder Preorder       @relation(fields: [preorderId], references: [id], onDelete: Cascade)
+  tier     BatchTier      @relation(fields: [tierId], references: [id])
+  variant  ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@index([preorderId])
+  @@map("preorder_items")
+}
+
+// ============================================================================
+// Payments, ledger, refunds, payouts, invoicing (Plan 02 §6)
+// ============================================================================
+
+model Payment {
+  id                    String         @id @default(uuid()) @db.Uuid
+  purpose               PaymentPurpose
+  organisationId        String         @map("organisation_id") @db.Uuid
+  preorderId            String?        @map("preorder_id") @db.Uuid
+  platformChargeId      String?        @map("platform_charge_id") @db.Uuid
+  provider              String         @db.VarChar(32)
+  providerOrderId       String         @map("provider_order_id") @db.VarChar(128)
+  providerPaymentId     String?        @map("provider_payment_id") @db.VarChar(128)
+  method                String?        @db.VarChar(32) // upi | card | netbanking | wallet
+  /// Hashed VPA / card fingerprint from the provider, for dedupe (§8.2). No card data.
+  instrumentFingerprint String?        @map("instrument_fingerprint") @db.VarChar(128)
+  amountMinor           BigInt         @map("amount_minor")
+  refundedMinor         BigInt         @default(0) @map("refunded_minor")
+  currency              String         @default("INR") @db.Char(3)
+  status                PaymentStatus  @default(CREATED)
+  authorizedAt          DateTime?      @map("authorized_at") @db.Timestamptz(6)
+  capturedAt            DateTime?      @map("captured_at") @db.Timestamptz(6)
+  failedAt              DateTime?      @map("failed_at") @db.Timestamptz(6)
+  failureCode           String?        @map("failure_code") @db.VarChar(64)
+  /// From settlement reconciliation.
+  providerFeeMinor      BigInt?        @map("provider_fee_minor")
+  providerTaxMinor      BigInt?        @map("provider_tax_minor")
+  idempotencyKey        String         @unique @map("idempotency_key") @db.VarChar(128)
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation   Organisation       @relation(fields: [organisationId], references: [id])
+  preorder       Preorder?          @relation(fields: [preorderId], references: [id])
+  platformCharge PlatformCharge?    @relation(fields: [platformChargeId], references: [id])
+  transfers      ProviderTransfer[]
+  refunds        Refund[]
+  chargebacks    Chargeback[]
+
+  @@unique([provider, providerPaymentId])
+  @@index([provider, providerOrderId])
+  @@index([preorderId])
+  @@index([instrumentFingerprint])
+  @@map("payments")
+}
+
+/// e.g. a Razorpay Route transfer to the seller's linked account (on hold until release).
+model ProviderTransfer {
+  id                 String         @id @default(uuid()) @db.Uuid
+  paymentId          String         @map("payment_id") @db.Uuid
+  batchId            String         @map("batch_id") @db.Uuid
+  organisationId     String         @map("organisation_id") @db.Uuid
+  linkedAccountId    String         @map("linked_account_id") @db.Uuid
+  providerTransferId String         @unique @map("provider_transfer_id") @db.VarChar(128)
+  kind               TransferKind
+  amountMinor        BigInt         @map("amount_minor")
+  reversedMinor      BigInt         @default(0) @map("reversed_minor")
+  currency           String         @default("INR") @db.Char(3)
+  onHold             Boolean        @default(true) @map("on_hold")
+  onHoldUntil        DateTime?      @map("on_hold_until") @db.Timestamptz(6)
+  status             TransferStatus @default(CREATED)
+  settlementId       String?        @map("settlement_id") @db.VarChar(128)
+  releasedAt         DateTime?      @map("released_at") @db.Timestamptz(6)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  payment       Payment               @relation(fields: [paymentId], references: [id])
+  batch         Batch                 @relation(fields: [batchId], references: [id])
+  organisation  Organisation          @relation(fields: [organisationId], references: [id])
+  linkedAccount ProviderLinkedAccount @relation(fields: [linkedAccountId], references: [id])
+
+  @@index([paymentId])
+  @@index([batchId, kind, status])
+  @@map("provider_transfers")
+}
+
+/// Σ non-failed refunds per payment ≤ payment amount (I-5, deferred trigger).
+model Refund {
+  id               String       @id @default(uuid()) @db.Uuid
+  paymentId        String       @map("payment_id") @db.Uuid
+  preorderId       String       @map("preorder_id") @db.Uuid
+  batchId          String       @map("batch_id") @db.Uuid
+  organisationId   String       @map("organisation_id") @db.Uuid
+  amountMinor      BigInt       @map("amount_minor")
+  currency         String       @default("INR") @db.Char(3)
+  reason           RefundReason
+  status           RefundStatus @default(PENDING)
+  providerRefundId String?      @unique @map("provider_refund_id") @db.VarChar(128)
+  speed            String       @default("normal") @db.VarChar(16) // normal | optimum | instant
+  /// Bank reference shown to the buyer.
+  arn              String?      @db.VarChar(64)
+  attempts         Int          @default(0)
+  lastError        String?      @map("last_error") @db.VarChar(1000)
+  manualPayoutRef  String?      @map("manual_payout_ref") @db.VarChar(128)
+  /// SYSTEM | BUYER | SELLER | ADMIN:<userId>
+  initiatedBy      String       @map("initiated_by") @db.VarChar(64)
+  approvedById     String?      @map("approved_by_id") @db.Uuid // second approver for manual refunds
+  initiatedAt      DateTime     @default(now()) @map("initiated_at") @db.Timestamptz(6)
+  processedAt      DateTime?    @map("processed_at") @db.Timestamptz(6)
+  idempotencyKey   String       @unique @map("idempotency_key") @db.VarChar(128)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  payment      Payment      @relation(fields: [paymentId], references: [id])
+  preorder     Preorder     @relation(fields: [preorderId], references: [id])
+  batch        Batch        @relation(fields: [batchId], references: [id])
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@index([status, initiatedAt])
+  @@index([batchId, status])
+  @@map("refunds")
+}
+
+/// Promotional fee waivers (Founding Makers, seller referrals; Plan 03 G9). Never cash.
+model SellerFeeCredit {
+  id                    String                @id @default(uuid()) @db.Uuid
+  organisationId        String                @map("organisation_id") @db.Uuid
+  source                SellerFeeCreditSource
+  gmvCapMinor           BigInt                @map("gmv_cap_minor")
+  gmvUsedMinor          BigInt                @default(0) @map("gmv_used_minor")
+  commissionBpsOverride Int                   @default(0) @map("commission_bps_override")
+  currency              String                @default("INR") @db.Char(3)
+  validUntil            DateTime?             @map("valid_until") @db.Timestamptz(6)
+  /// Referral attribution id (Plan 01/03).
+  referenceId           String?               @map("reference_id") @db.Uuid
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@index([organisationId])
+  @@map("seller_fee_credits")
+}
+
+/// Seller-paid listing fee / managed launch fee (only if D-3 adopts one).
+model PlatformCharge {
+  id             String               @id @default(uuid()) @db.Uuid
+  organisationId String               @map("organisation_id") @db.Uuid
+  batchId        String?              @map("batch_id") @db.Uuid
+  code           String               @db.VarChar(64)
+  amountMinor    BigInt               @map("amount_minor")
+  gstMinor       BigInt               @map("gst_minor")
+  currency       String               @default("INR") @db.Char(3)
+  status         PlatformChargeStatus @default(PENDING)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+  payments     Payment[]
+
+  @@index([organisationId])
+  @@map("platform_charges")
+}
+
+/// A release decision; executes as a hold release at the PA. Maker-checker: CHECK
+/// approved_by_id <> requested_by_id (I-6). net = gross − commission − gst − tcs − tds − adjustments.
+model Payout {
+  id                    String       @id @default(uuid()) @db.Uuid
+  organisationId        String       @map("organisation_id") @db.Uuid
+  batchId               String       @map("batch_id") @db.Uuid
+  type                  PayoutType
+  payoutAccountId       String?      @map("payout_account_id") @db.Uuid
+  linkedAccountId       String?      @map("linked_account_id") @db.Uuid
+  /// PRODUCTION_ADVANCE (Tranche A): supplier PO/proforma evidence (D-4).
+  evidenceAssetIds      String[]     @default([]) @map("evidence_asset_ids")
+  supplierName          String?      @map("supplier_name") @db.VarChar(200)
+  supplierGstin         String?      @map("supplier_gstin") @db.VarChar(15)
+  supplierPoAmountMinor BigInt?      @map("supplier_po_amount_minor")
+  spendProofAssetIds    String[]     @default([]) @map("spend_proof_asset_ids")
+  spendProofDueAt       DateTime?    @map("spend_proof_due_at") @db.Timestamptz(6)
+  spendProofReceivedAt  DateTime?    @map("spend_proof_received_at") @db.Timestamptz(6)
+  /// Finance verification of the supplier PO for Tranche A (D-4). Maker-checker in SQL: the
+  /// verifier differs from the requester, and the approver differs from the verifier.
+  poVerifiedById        String?      @map("po_verified_by_id") @db.Uuid
+  poVerifiedAt          DateTime?    @map("po_verified_at") @db.Timestamptz(6)
+  grossMinor            BigInt       @map("gross_minor")
+  commissionMinor       BigInt       @default(0) @map("commission_minor")
+  gstOnCommissionMinor  BigInt       @default(0) @map("gst_on_commission_minor")
+  tcsMinor              BigInt       @default(0) @map("tcs_minor")
+  tdsMinor              BigInt       @default(0) @map("tds_minor")
+  /// Further deductions (positive) or credits (negative).
+  adjustmentsMinor      BigInt       @default(0) @map("adjustments_minor")
+  netMinor              BigInt       @map("net_minor")
+  currency              String       @default("INR") @db.Char(3)
+  status                PayoutStatus @default(SCHEDULED)
+  requestedById         String?      @map("requested_by_id") @db.Uuid
+  approvedById          String?      @map("approved_by_id") @db.Uuid
+  approvedAt            DateTime?    @map("approved_at") @db.Timestamptz(6)
+  releasedAt            DateTime?    @map("released_at") @db.Timestamptz(6)
+  failureReason         String?      @map("failure_reason") @db.VarChar(500)
+  idempotencyKey        String       @unique @map("idempotency_key") @db.VarChar(128)
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation  Organisation           @relation(fields: [organisationId], references: [id])
+  batch         Batch                  @relation(fields: [batchId], references: [id])
+  payoutAccount PayoutAccount?         @relation(fields: [payoutAccountId], references: [id])
+  linkedAccount ProviderLinkedAccount? @relation(fields: [linkedAccountId], references: [id])
+
+  @@index([batchId, type, status])
+  @@index([status])
+  @@map("payouts")
+}
+
+/// Double-entry journal; append-only (trigger). Must have ≥ 2 entries summing to 0 (deferred
+/// constraint triggers, I-1). batch/preorder/organisation ids are plain columns so the ledger
+/// never cascades.
+model LedgerJournal {
+  id             String            @id @default(uuid()) @db.Uuid
+  batchId        String?           @map("batch_id") @db.Uuid
+  organisationId String?           @map("organisation_id") @db.Uuid
+  type           LedgerJournalType
+  referenceType  String            @map("reference_type") @db.VarChar(64)
+  referenceId    String            @map("reference_id") @db.Uuid
+  currency       String            @default("INR") @db.Char(3)
+  idempotencyKey String            @unique @map("idempotency_key") @db.VarChar(128)
+  occurredAt     DateTime          @map("occurred_at") @db.Timestamptz(6)
+  memo           String?           @db.VarChar(500)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  entries LedgerEntry[]
+
+  @@index([batchId, occurredAt])
+  @@index([referenceType, referenceId])
+  @@map("ledger_journals")
+}
+
+/// Signed amounts: +debit / −credit; Σ per journal = 0. Append-only.
+model LedgerEntry {
+  id             String        @id @default(uuid()) @db.Uuid
+  journalId      String        @map("journal_id") @db.Uuid
+  account        LedgerAccount
+  batchId        String?       @map("batch_id") @db.Uuid
+  preorderId     String?       @map("preorder_id") @db.Uuid
+  organisationId String?       @map("organisation_id") @db.Uuid
+  amountMinor    BigInt        @map("amount_minor")
+  currency       String        @default("INR") @db.Char(3)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  journal LedgerJournal @relation(fields: [journalId], references: [id])
+
+  @@index([journalId])
+  @@index([batchId, account])
+  @@index([preorderId])
+  @@map("ledger_entries")
+}
+
+/// Tax invoice / bill of supply / vouchers issued in the seller's name (on its behalf). Several
+/// documents can exist per pre-order (receipt voucher at capture, tax invoice at handover…).
+model SellerInvoice {
+  id                 String      @id @default(uuid()) @db.Uuid
+  organisationId     String      @map("organisation_id") @db.Uuid
+  preorderId         String      @map("preorder_id") @db.Uuid
+  series             String      @db.VarChar(32) // HL/<orgShort>/26-27
+  number             String      @db.VarChar(32)
+  kind               InvoiceKind
+  taxableMinor       BigInt      @map("taxable_minor")
+  cgstMinor          BigInt      @default(0) @map("cgst_minor")
+  sgstMinor          BigInt      @default(0) @map("sgst_minor")
+  igstMinor          BigInt      @default(0) @map("igst_minor")
+  totalMinor         BigInt      @map("total_minor")
+  currency           String      @default("INR") @db.Char(3)
+  placeOfSupplyState String      @map("place_of_supply_state") @db.Char(2)
+  issuedAt           DateTime    @map("issued_at") @db.Timestamptz(6)
+  pdfAssetId         String?     @map("pdf_asset_id") @db.Uuid
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+  preorder     Preorder     @relation(fields: [preorderId], references: [id])
+
+  @@unique([organisationId, series, number])
+  @@index([preorderId, kind])
+  @@map("seller_invoices")
+}
+
+/// HunchLabs → seller (commission + GST), and monthly TCS/TDS statements.
+model PlatformInvoice {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  batchId        String?  @map("batch_id") @db.Uuid
+  number         String   @unique @db.VarChar(32)
+  taxableMinor   BigInt   @map("taxable_minor")
+  gstMinor       BigInt   @map("gst_minor")
+  totalMinor     BigInt   @map("total_minor")
+  currency       String   @default("INR") @db.Char(3)
+  issuedAt       DateTime @map("issued_at") @db.Timestamptz(6)
+  pdfAssetId     String?  @map("pdf_asset_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@index([organisationId, issuedAt])
+  @@map("platform_invoices")
+}
+
+/// Per seller per period: TCS (CGST s.52) and e-commerce TDS basis + amounts.
+model TaxWithholding {
+  id             String             @id @default(uuid()) @db.Uuid
+  organisationId String             @map("organisation_id") @db.Uuid
+  period         String             @db.Char(7) // "2027-01"
+  kind           TaxWithholdingKind
+  baseMinor      BigInt             @map("base_minor")
+  rateBps        Int                @map("rate_bps")
+  amountMinor    BigInt             @map("amount_minor")
+  currency       String             @default("INR") @db.Char(3)
+  filedRef       String?            @map("filed_ref") @db.VarChar(64)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@unique([organisationId, period, kind])
+  @@map("tax_withholdings")
+}
+
+// ============================================================================
+// Dispatch (Plan 02 §7)
+// ============================================================================
+
+model DispatchManifest {
+  id             String         @id @default(uuid()) @db.Uuid
+  batchId        String         @unique @map("batch_id") @db.Uuid
+  organisationId String         @map("organisation_id") @db.Uuid
+  status         ManifestStatus @default(DRAFT)
+  /// Per zone: orders, items per tier, base units, declared weight.
+  zoneSummary    Json           @default("{}") @map("zone_summary")
+  lockedAt       DateTime?      @map("locked_at") @db.Timestamptz(6)
+  lockedById     String?        @map("locked_by_id") @db.Uuid
+  exportAssetId  String?        @map("export_asset_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  batch        Batch        @relation(fields: [batchId], references: [id])
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+  shipments    Shipment[]
+
+  @@map("dispatch_manifests")
+}
+
+model Shipment {
+  id             String             @id @default(uuid()) @db.Uuid
+  manifestId     String             @map("manifest_id") @db.Uuid
+  preorderId     String             @unique @map("preorder_id") @db.Uuid
+  organisationId String             @map("organisation_id") @db.Uuid
+  carrier        String             @db.VarChar(64)
+  awb            String?            @db.VarChar(64)
+  trackingUrl    String?            @map("tracking_url") @db.VarChar(500)
+  aggregator     ShipmentAggregator @default(MANUAL)
+  status         ShipmentStatus     @default(PENDING)
+  handedOverAt   DateTime?          @map("handed_over_at") @db.Timestamptz(6)
+  deliveredAt    DateTime?          @map("delivered_at") @db.Timestamptz(6)
+  podAssetId     String?            @map("pod_asset_id") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  manifest     DispatchManifest @relation(fields: [manifestId], references: [id])
+  preorder     Preorder         @relation(fields: [preorderId], references: [id])
+  organisation Organisation     @relation(fields: [organisationId], references: [id])
+  events       ShipmentEvent[]
+
+  @@unique([carrier, awb])
+  @@index([manifestId, status])
+  @@map("shipments")
+}
+
+model ShipmentEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  shipmentId String   @map("shipment_id") @db.Uuid
+  status     String   @db.VarChar(32)
+  rawStatus  String   @map("raw_status") @db.VarChar(128)
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(6)
+  source     String   @db.VarChar(32) // MANUAL | BUYER | SHIPROCKET | SYSTEM
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([shipmentId, occurredAt])
+  @@map("shipment_events")
+}
+
+// ============================================================================
+// Trust & safety, grievances, disputes, reviews (Plan 02 §8)
+// ============================================================================
+
+model RiskSignal {
+  id           String         @id @default(uuid()) @db.Uuid
+  subjectType  String         @map("subject_type") @db.VarChar(32) // PREORDER | BATCH | USER
+  subjectId    String         @map("subject_id") @db.Uuid
+  batchId      String?        @map("batch_id") @db.Uuid
+  code         RiskSignalCode
+  score        Int            @default(0)
+  details      Json           @default("{}")
+  resolvedAt   DateTime?      @map("resolved_at") @db.Timestamptz(6)
+  resolution   String?        @db.VarChar(32) // CLEAR | VOIDED | DISMISSED
+  resolvedById String?        @map("resolved_by_id") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([batchId, code, resolvedAt])
+  @@index([subjectType, subjectId])
+  @@map("risk_signals")
+}
+
+/// CP E-Com Rules: ticket at once, acknowledged ≤ 48 h with a copy, resolved ≤ 1 month.
+model Grievance {
+  id             String            @id @default(uuid()) @db.Uuid
+  ticketNumber   String            @unique @map("ticket_number") @db.VarChar(32)
+  preorderId     String?           @map("preorder_id") @db.Uuid
+  batchId        String?           @map("batch_id") @db.Uuid
+  organisationId String?           @map("organisation_id") @db.Uuid
+  raisedByUserId String            @map("raised_by_user_id") @db.Uuid
+  category       GrievanceCategory
+  description    String            @db.Text
+  status         GrievanceStatus   @default(OPEN)
+  acknowledgeBy  DateTime          @map("acknowledge_by") @db.Timestamptz(6)
+  resolveBy      DateTime          @map("resolve_by") @db.Timestamptz(6)
+  acknowledgedAt DateTime?         @map("acknowledged_at") @db.Timestamptz(6)
+  resolvedAt     DateTime?         @map("resolved_at") @db.Timestamptz(6)
+  resolution     String?           @db.Text
+  refundId       String?           @map("refund_id") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  preorder     Preorder?           @relation(fields: [preorderId], references: [id])
+  organisation Organisation?       @relation(fields: [organisationId], references: [id])
+  raisedBy     User                @relation(fields: [raisedByUserId], references: [id])
+  responses    GrievanceResponse[]
+
+  @@index([status, acknowledgeBy])
+  @@index([organisationId, status])
+  @@map("grievances")
+}
+
+model GrievanceResponse {
+  id               String   @id @default(uuid()) @db.Uuid
+  grievanceId      String   @map("grievance_id") @db.Uuid
+  authorUserId     String   @map("author_user_id") @db.Uuid
+  authorRole       String   @map("author_role") @db.VarChar(16) // BUYER | SELLER | STAFF
+  body             String   @db.Text
+  evidenceAssetIds String[] @default([]) @map("evidence_asset_ids")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  grievance Grievance @relation(fields: [grievanceId], references: [id], onDelete: Cascade)
+
+  @@index([grievanceId, createdAt])
+  @@map("grievance_responses")
+}
+
+model Chargeback {
+  id                String           @id @default(uuid()) @db.Uuid
+  paymentId         String           @map("payment_id") @db.Uuid
+  preorderId        String?          @map("preorder_id") @db.Uuid
+  organisationId    String           @map("organisation_id") @db.Uuid
+  providerDisputeId String           @unique @map("provider_dispute_id") @db.VarChar(128)
+  reasonCode        String           @map("reason_code") @db.VarChar(64)
+  amountMinor       BigInt           @map("amount_minor")
+  currency          String           @default("INR") @db.Char(3)
+  status            ChargebackStatus @default(OPEN)
+  respondBy         DateTime         @map("respond_by") @db.Timestamptz(6)
+  evidenceAssetIds  String[]         @default([]) @map("evidence_asset_ids")
+  resolvedAt        DateTime?        @map("resolved_at") @db.Timestamptz(6)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  payment      Payment      @relation(fields: [paymentId], references: [id])
+  preorder     Preorder?    @relation(fields: [preorderId], references: [id])
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@index([status, respondBy])
+  @@map("chargebacks")
+}
+
+/// Phase 2 (Plan 03 G21): only for DELIVERED/COMPLETED pre-orders; sellers/members cannot
+/// review their own batches (CP E-Com rule 6(2)).
+model Review {
+  id               String                 @id @default(uuid()) @db.Uuid
+  preorderId       String                 @unique @map("preorder_id") @db.Uuid
+  batchId          String                 @map("batch_id") @db.Uuid
+  organisationId   String                 @map("organisation_id") @db.Uuid
+  buyerUserId      String                 @map("buyer_user_id") @db.Uuid
+  rating           Int
+  body             String?                @db.Text
+  mediaAssetIds    String[]               @default([]) @map("media_asset_ids")
+  publishConsent   Boolean                @default(false) @map("publish_consent")
+  moderationStatus ReviewModerationStatus @default(PENDING) @map("moderation_status")
+  publishedAt      DateTime?              @map("published_at") @db.Timestamptz(6)
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  preorder     Preorder     @relation(fields: [preorderId], references: [id])
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+  buyer        User         @relation(fields: [buyerUserId], references: [id])
+
+  @@index([organisationId, moderationStatus])
+  @@map("reviews")
+}
+
+// ============================================================================
+// Platform tables (kept from the baseline, adapted)
+// ============================================================================
+
+/// Versioned platform fee schedules (commission bps, listing fee) with effective dates. Batch
+/// terms snapshot the version (Plan 02 §1.2).
+model PriceBook {
+  id            String    @id @default(uuid()) @db.Uuid
+  code          String    @db.VarChar(64)
+  countryCode   String    @default("IN") @map("country_code") @db.Char(2)
+  currency      String    @default("INR") @db.Char(3)
+  version       Int
+  status        String    @default("DRAFT") @db.VarChar(16) // DRAFT | ACTIVE | ARCHIVED
+  effectiveFrom DateTime  @map("effective_from") @db.Timestamptz(6)
+  effectiveTo   DateTime? @map("effective_to") @db.Timestamptz(6)
+  createdById   String    @map("created_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  items         PriceBookItem[]
+  termsVersions BatchTermsVersion[]
 
   @@unique([code, countryCode, currency, version])
   @@map("price_books")
@@ -623,11 +2312,12 @@ model PriceBook {
 model PriceBookItem {
   id             String   @id @default(uuid()) @db.Uuid
   priceBookId    String   @map("price_book_id") @db.Uuid
-  itemCode       String   @map("item_code") @db.VarChar(64)
+  itemCode       String   @map("item_code") @db.VarChar(64) // SUCCESS_FEE | LISTING_FEE | …
   name           String   @db.VarChar(160)
-  description    String?
-  billingUnit    String   @map("billing_unit") @db.VarChar(32)
-  unitPriceMinor BigInt   @map("unit_price_minor")
+  description    String?  @db.VarChar(500)
+  billingUnit    String   @map("billing_unit") @db.VarChar(32) // PERCENT_OF_DISPATCHED_GMV | BATCH
+  unitPriceMinor BigInt   @default(0) @map("unit_price_minor")
+  rateBps        Int?     @map("rate_bps")
   currency       String   @default("INR") @db.Char(3)
   taxCode        String?  @map("tax_code") @db.VarChar(32)
   rules          Json     @default("{}")
@@ -640,225 +2330,156 @@ model PriceBookItem {
   @@map("price_book_items")
 }
 
-model CampaignQuote {
-  id               String      @id @default(uuid()) @db.Uuid
-  quoteNumber      String      @unique @map("quote_number") @db.VarChar(64)
-  organisationId   String      @map("organisation_id") @db.Uuid
-  campaignId       String      @map("campaign_id") @db.Uuid
-  priceBookId      String      @map("price_book_id") @db.Uuid
-  priceBookVersion Int         @map("price_book_version")
-  status           QuoteStatus @default(ISSUED)
-  currency         String      @default("INR") @db.Char(3)
-  subtotalMinor    BigInt      @map("subtotal_minor")
-  discountMinor    BigInt      @default(0) @map("discount_minor")
-  taxMinor         BigInt      @default(0) @map("tax_minor")
-  totalMinor       BigInt      @map("total_minor")
-  pricingSnapshot  Json        @map("pricing_snapshot")
-  validUntil       DateTime    @map("valid_until") @db.Timestamptz(6)
-  requestedById    String      @map("requested_by_id") @db.Uuid
-  acceptedById     String?     @map("accepted_by_id") @db.Uuid
-  acceptedAt       DateTime?   @map("accepted_at") @db.Timestamptz(6)
-  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  organisation Organisation        @relation(fields: [organisationId], references: [id])
-  campaign     Campaign            @relation(fields: [campaignId], references: [id])
-  priceBook    PriceBook           @relation(fields: [priceBookId], references: [id])
-  items        CampaignQuoteItem[]
-  order        CampaignOrder?
-
-  @@index([organisationId, createdAt(sort: Desc)])
-  @@index([campaignId, status, createdAt(sort: Desc)])
-  @@index([status, validUntil])
-  @@map("campaign_quotes")
-}
-
-model CampaignQuoteItem {
-  id               String        @id @default(uuid()) @db.Uuid
-  quoteId          String        @map("quote_id") @db.Uuid
-  lineType         QuoteLineType @map("line_type")
-  itemCode         String        @map("item_code") @db.VarChar(64)
-  description      String        @db.VarChar(240)
-  quantity         Int
-  unitPriceMinor   BigInt        @map("unit_price_minor")
-  lineSubtotalMinor BigInt       @map("line_subtotal_minor")
-  taxRateSnapshot  String        @default("0") @map("tax_rate_snapshot") @db.VarChar(32)
-  taxMinor         BigInt        @default(0) @map("tax_minor")
-  totalMinor       BigInt        @map("total_minor")
-  metadataSnapshot Json          @default("{}") @map("metadata_snapshot")
-  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  quote CampaignQuote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
-
-  @@map("campaign_quote_items")
-}
-
-model CampaignOrder {
-  id             String      @id @default(uuid()) @db.Uuid
-  orderNumber    String      @unique @map("order_number") @db.VarChar(64)
-  organisationId String      @map("organisation_id") @db.Uuid
-  campaignId     String      @map("campaign_id") @db.Uuid
-  quoteId        String      @unique @map("quote_id") @db.Uuid
-  status         OrderStatus @default(PENDING_PAYMENT)
-  currency       String      @default("INR") @db.Char(3)
-  subtotalMinor  BigInt      @map("subtotal_minor")
-  taxMinor       BigInt      @map("tax_minor")
-  totalMinor     BigInt      @map("total_minor")
-  paidMinor      BigInt      @default(0) @map("paid_minor")
-  refundedMinor  BigInt      @default(0) @map("refunded_minor")
-  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  organisation Organisation  @relation(fields: [organisationId], references: [id])
-  campaign     Campaign      @relation(fields: [campaignId], references: [id])
-  quote        CampaignQuote @relation(fields: [quoteId], references: [id])
-  payments     Payment[]
-
-  @@index([organisationId, createdAt(sort: Desc)])
-  @@map("campaign_orders")
-}
-
-model Payment {
-  id                 String        @id @default(uuid()) @db.Uuid
-  orderId            String        @map("order_id") @db.Uuid
-  provider           String        @db.VarChar(32)
-  providerPaymentId  String?       @map("provider_payment_id") @db.VarChar(128)
-  providerCheckoutId String?       @map("provider_checkout_id") @db.VarChar(128)
-  amountMinor        BigInt        @map("amount_minor")
-  currency           String        @default("INR") @db.Char(3)
-  status             PaymentStatus @default(CREATED)
-  idempotencyKey     String        @unique @map("idempotency_key") @db.VarChar(128)
-  paidAt             DateTime?     @map("paid_at") @db.Timestamptz(6)
-  failureCode        String?       @map("failure_code") @db.VarChar(64)
-  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  order CampaignOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  @@unique([provider, providerPaymentId])
-  @@map("payments")
-}
-
+/// Webhook inbox for all providers (payments, KYC, logistics). Immutable except the processing
+/// columns (status, attempts, last_error, processed_at, subject_*).
 model PaymentEvent {
-  id              String    @id @default(uuid()) @db.Uuid
-  provider        String    @db.VarChar(32)
-  providerEventId String    @map("provider_event_id") @db.VarChar(128)
-  eventType       String    @map("event_type") @db.VarChar(64)
-  payloadHash     String    @map("payload_hash") @db.VarChar(128)
-  signatureValid  Boolean   @map("signature_valid")
-  status          String    @db.VarChar(32)
-  receivedAt      DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
-  processedAt     DateTime? @map("processed_at") @db.Timestamptz(6)
+  id               String    @id @default(uuid()) @db.Uuid
+  provider         String    @db.VarChar(32)
+  providerEventId  String    @map("provider_event_id") @db.VarChar(128)
+  eventType        String    @map("event_type") @db.VarChar(64)
+  payloadHash      String    @map("payload_hash") @db.VarChar(128)
+  payloadEncrypted Bytes?    @map("payload_encrypted")
+  signatureValid   Boolean   @map("signature_valid")
+  status           String    @default("RECEIVED") @db.VarChar(32) // RECEIVED | PROCESSED | FAILED | IGNORED
+  attempts         Int       @default(0)
+  lastError        String?   @map("last_error") @db.VarChar(1000)
+  subjectType      String?   @map("subject_type") @db.VarChar(32)
+  subjectId        String?   @map("subject_id") @db.Uuid
+  receivedAt       DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt      DateTime? @map("processed_at") @db.Timestamptz(6)
 
   @@unique([provider, providerEventId])
+  @@index([status, receivedAt])
   @@map("payment_events")
 }
 
-model CampaignBudgetLedger {
-  id             String                @id @default(uuid()) @db.Uuid
-  organisationId String                @map("organisation_id") @db.Uuid
-  campaignId     String                @map("campaign_id") @db.Uuid
-  orderId        String                @map("order_id") @db.Uuid
-  entryType      BudgetLedgerEntryType @map("entry_type")
-  amountMinor    BigInt                @map("amount_minor")
-  currency       String                @default("INR") @db.Char(3)
-  referenceType  String                @map("reference_type") @db.VarChar(64)
-  referenceId    String                @map("reference_id") @db.Uuid
-  idempotencyKey String                @unique @map("idempotency_key") @db.VarChar(128)
-  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  @@index([organisationId, campaignId, createdAt])
-  @@map("campaign_budget_ledger")
-}
-
-// ============================================================================
-// 9. Reports & Insights
-// ============================================================================
-
-model Report {
-  id               String       @id @default(uuid()) @db.Uuid
-  organisationId   String       @map("organisation_id") @db.Uuid
-  campaignId       String       @map("campaign_id") @db.Uuid
-  currentVersionId String?      @map("current_version_id") @db.Uuid
-  status           ReportStatus @default(QUEUED)
-  generatedAt      DateTime?    @map("generated_at") @db.Timestamptz(6)
-  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  organisation Organisation    @relation(fields: [organisationId], references: [id])
-  campaign     Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  versions     ReportVersion[]
-
-  @@index([organisationId, campaignId])
-  @@map("reports")
-}
-
-model ReportVersion {
-  id                      String   @id @default(uuid()) @db.Uuid
-  reportId                String   @map("report_id") @db.Uuid
-  version                 Int
-  dataSnapshot            Json     @map("data_snapshot")
-  narrative               Json
-  generatedBy             String   @map("generated_by") @db.VarChar(64)
-  modelVersion            String?  @map("model_version") @db.VarChar(64)
-  sourceCampaignVersionId String   @map("source_campaign_version_id") @db.Uuid
-  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
-
-  @@unique([reportId, version])
-  @@map("report_versions")
-}
-
-// ============================================================================
-// 10. Trust, Audit & Outbox
-// ============================================================================
-
 model ModerationCase {
-  id                      String           @id @default(uuid()) @db.Uuid
-  subjectType             String           @map("subject_type") @db.VarChar(64)
-  subjectId               String           @map("subject_id") @db.Uuid
-  organisationId          String?          @map("organisation_id") @db.Uuid
-  policyCode              String           @map("policy_code") @db.VarChar(64)
-  status                  ModerationStatus @default(OPEN)
-  assignedToId            String?          @map("assigned_to_id") @db.Uuid
-  decision                String?          @db.VarChar(64)
-  founderVisibleNotes     String?          @map("founder_visible_notes")
-  internalNotesRestricted String?          @map("internal_notes_restricted")
-  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  closedAt                DateTime?        @map("closed_at") @db.Timestamptz(6)
+  id                      String                @id @default(uuid()) @db.Uuid
+  subjectType             ModerationSubjectType @map("subject_type")
+  subjectId               String                @map("subject_id") @db.Uuid
+  subjectVersion          Int?                  @map("subject_version")
+  organisationId          String?               @map("organisation_id") @db.Uuid
+  policyCode              String                @map("policy_code") @db.VarChar(64)
+  status                  ModerationStatus      @default(OPEN)
+  priority                Int                   @default(0)
+  slaDueAt                DateTime?             @map("sla_due_at") @db.Timestamptz(6)
+  assignedToId            String?               @map("assigned_to_id") @db.Uuid
+  decision                ModerationDecision?
+  checklist               Json                  @default("{}")
+  sellerVisibleNotes      String?               @map("seller_visible_notes")
+  internalNotesRestricted String?               @map("internal_notes_restricted")
+  decidedById             String?               @map("decided_by_id") @db.Uuid
+  decidedAt               DateTime?             @map("decided_at") @db.Timestamptz(6)
+  createdAt               DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  closedAt                DateTime?             @map("closed_at") @db.Timestamptz(6)
 
-  @@index([status, createdAt])
+  @@index([status, subjectType, slaDueAt])
+  @@index([subjectType, subjectId])
   @@map("moderation_cases")
 }
 
+/// Append-only (trigger). `resourceId` is text so non-UUID resources (flag keys) fit.
 model AuditLog {
   id             String   @id @default(uuid()) @db.Uuid
   actorId        String?  @map("actor_id") @db.Uuid
+  actorType      String   @default("USER") @map("actor_type") @db.VarChar(16) // USER | STAFF | SYSTEM
   organisationId String?  @map("organisation_id") @db.Uuid
   action         String   @db.VarChar(128)
   resourceType   String   @map("resource_type") @db.VarChar(64)
-  resourceId     String   @map("resource_id") @db.Uuid
+  resourceId     String   @map("resource_id") @db.VarChar(128)
   requestId      String   @map("request_id") @db.VarChar(128)
+  reason         String?  @db.VarChar(500)
   metadata       Json     @default("{}")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([organisationId, resourceType, resourceId, createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
   @@map("audit_logs")
 }
 
+/// Maker-checker requests for sensitive staff actions (Plan 01 §4.1 support-assisted recovery,
+/// §5.4 SUPER_ADMIN grants). `payload` never holds raw PII: role names, or a contact type with
+/// an HMAC hash and a masked hint. The approver must differ from the requester (CHECK in SQL),
+/// and at most one PENDING request exists per kind and target (partial unique index in SQL).
+model StaffApprovalRequest {
+  id             String              @id @default(uuid()) @db.Uuid
+  kind           StaffApprovalKind
+  status         StaffApprovalStatus @default(PENDING)
+  targetUserId   String              @map("target_user_id") @db.Uuid
+  payload        Json                @default("{}")
+  reason         String              @db.VarChar(500)
+  requestedById  String              @map("requested_by_id") @db.Uuid
+  requestedAt    DateTime            @default(now()) @map("requested_at") @db.Timestamptz(6)
+  decidedById    String?             @map("decided_by_id") @db.Uuid
+  decidedAt      DateTime?           @map("decided_at") @db.Timestamptz(6)
+  decisionReason String?             @map("decision_reason") @db.VarChar(500)
+  expiresAt      DateTime            @map("expires_at") @db.Timestamptz(6)
+
+  @@index([status, kind, requestedAt])
+  @@index([targetUserId])
+  @@map("staff_approval_requests")
+}
+
+/// Nightly ledger-vs-provider reconciliation findings (Plan 02 §9.4 I-2). One row per run date,
+/// kind and provider/ledger reference; resolution is a staff action recorded here and in audit_logs.
+model ReconciliationDiscrepancy {
+  id             String                          @id @default(uuid()) @db.Uuid
+  runDate        DateTime                        @map("run_date") @db.Date
+  kind           String                          @db.VarChar(32)
+  reference      String                          @db.VarChar(128)
+  batchId        String?                         @map("batch_id") @db.Uuid
+  paymentId      String?                         @map("payment_id") @db.Uuid
+  organisationId String?                         @map("organisation_id") @db.Uuid
+  providerMinor  BigInt                          @map("provider_minor")
+  ledgerMinor    BigInt                          @map("ledger_minor")
+  diffMinor      BigInt                          @map("diff_minor")
+  status         ReconciliationDiscrepancyStatus @default(OPEN)
+  resolvedById   String?                         @map("resolved_by_id") @db.Uuid
+  resolvedAt     DateTime?                       @map("resolved_at") @db.Timestamptz(6)
+  note           String?                         @db.VarChar(500)
+  createdAt      DateTime                        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([runDate, kind, reference])
+  @@index([status, createdAt])
+  @@map("reconciliation_discrepancies")
+}
+
+enum ReconciliationDiscrepancyStatus {
+  OPEN
+  RESOLVED
+  IGNORED
+}
+
+enum StaffApprovalKind {
+  PLATFORM_ROLE_GRANT
+  ACCOUNT_RECOVERY
+}
+
+enum StaffApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+/// Transactional outbox. Payloads carry ids and amounts, never PII; consumers are idempotent on
+/// `id` (the event id).
 model OutboxEvent {
   id            String    @id @default(uuid()) @db.Uuid
   aggregateType String    @map("aggregate_type") @db.VarChar(64)
   aggregateId   String    @map("aggregate_id") @db.Uuid
   eventType     String    @map("event_type") @db.VarChar(128)
   payload       Json
+  traceId       String?   @map("trace_id") @db.VarChar(128)
   occurredAt    DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(6)
   publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
   attemptCount  Int       @default(0) @map("attempt_count")
   lastError     String?   @map("last_error")
 
   @@index([publishedAt, occurredAt])
+  @@index([aggregateType, aggregateId])
   @@map("outbox_events")
 }
 
@@ -874,5 +2495,6 @@ model IdempotencyRecord {
   expiresAt    DateTime @map("expires_at") @db.Timestamptz(6)
 
   @@unique([actorId, operation, key])
+  @@index([expiresAt])
   @@map("idempotency_records")
 }
