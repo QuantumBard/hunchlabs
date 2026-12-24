@@ -14,7 +14,8 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist .turbo"
+    "clean": "rm -rf dist .turbo",
+    "export:supabase-templates": "node scripts/export-supabase-templates.mjs"
   },
   "devDependencies": {
     "@hunchlabs/config": "workspace:*",

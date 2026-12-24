@@ -6,24 +6,26 @@
     "dev": "next dev -p 3001",
     "build": "next build",
     "start": "next start -p 3001",
-    "lint": "eslint src --max-warnings=0",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
-    "clean": "rm -rf .next dist .turbo"
+    "lint": "eslint src tests --max-warnings=0",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run",
+    "clean": "rm -rf .next .next-* dist .turbo"
   },
   "dependencies": {
     "@hunchlabs/api-client": "workspace:*",
     "@hunchlabs/auth": "workspace:*",
+    "@hunchlabs/config": "workspace:*",
     "@hunchlabs/contracts": "workspace:*",
     "@hunchlabs/design-tokens": "workspace:*",
     "@hunchlabs/ui": "workspace:*",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^1.47.0",
     "next": "^15.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@hunchlabs/config": "workspace:*",
     "@tailwindcss/postcss": "^4.2.2",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",

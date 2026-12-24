@@ -6,6 +6,8 @@ node_modules/
 dist/
 .next/
 .next-e2e/
+# Per-run Next.js dist dirs (NEXT_DIST_DIR=.next-<id>)
+.next-*/
 out/
 .turbo/
 *.tsbuildinfo
@@ -28,3 +30,9 @@ test-results/
 
 # Prisma generated client artifacts if emitted locally
 packages/database/src/generated/
+
+# Supabase CLI (local secrets and state)
+supabase/.env
+supabase/signing_keys.json
+supabase/.temp/
+supabase/.branches/

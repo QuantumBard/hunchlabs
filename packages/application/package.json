@@ -13,8 +13,9 @@
   },
   "scripts": {
     "build": "tsc",
-    "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist .turbo"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "clean": "rm -rf dist .turbo",
+    "test": "vitest run"
   },
   "dependencies": {
     "@hunchlabs/auth": "workspace:*",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@hunchlabs/config": "workspace:*",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "vitest": "^3.2.7"
   }
 }

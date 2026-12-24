@@ -3,23 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./tsconfig/library.json": "./tsconfig/library.json",
     "./tsconfig/nestjs.json": "./tsconfig/nestjs.json",
     "./tsconfig/nextjs.json": "./tsconfig/nextjs.json"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist .turbo"
+    "build": "tsc",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "clean": "rm -rf dist .turbo",
+    "test": "vitest run"
   },
   "dependencies": {
     "zod": "^3.24.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "vitest": "^3.2.7"
   }
 }

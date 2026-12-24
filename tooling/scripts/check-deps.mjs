@@ -3,6 +3,7 @@
  * Enforces Section 3 Package Dependency Rules from the HunchLabs Architecture v1.1 spec.
  * - packages/domain must not depend on frameworks, Prisma, Redis, or providers.
  * - packages/contracts must only depend on zod and primitive types.
+ * - packages/money (shared by api + worker) must not depend on NestJS, BullMQ/Redis, Next.js or UI.
  * - packages/application must not depend on HTTP controllers, UI, or @hunchlabs/database / @prisma/client.
  * - apps/web, apps/admin, packages/ui must not depend on @hunchlabs/database or @prisma/client.
  */
@@ -19,6 +20,11 @@ const rules = [
   {
     target: 'packages/contracts',
     forbidden: ['@prisma/client', '@hunchlabs/database', 'next', '@nestjs/common', '@nestjs/core', 'bullmq', 'ioredis'],
+  },
+  {
+    // Shared by apps/api and apps/worker: framework-free so neither app's runtime leaks in.
+    target: 'packages/money',
+    forbidden: ['next', 'react', '@hunchlabs/ui', '@nestjs/common', '@nestjs/core', 'bullmq', 'ioredis'],
   },
   {
     target: 'packages/application',

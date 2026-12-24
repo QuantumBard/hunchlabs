@@ -2,10 +2,10 @@
   "name": "hunchlabs",
   "version": "0.1.0",
   "private": true,
-  "description": "HunchLabs — Web-first pre-order value, whole-order dispatch & Assured Batch Capital platform monorepo",
+  "description": "HunchLabs \u2014 Web-first pre-order value, whole-order dispatch & Assured Batch Capital platform monorepo",
   "packageManager": "pnpm@10.33.0",
   "engines": {
-    "node": ">=22.0.0",
+    "node": "22.x",
     "pnpm": ">=10.0.0"
   },
   "scripts": {
@@ -14,6 +14,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:integration": "turbo run test:integration",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
     "db:generate": "pnpm --filter @hunchlabs/database db:generate",
@@ -21,10 +22,15 @@
     "db:migrate:deploy": "pnpm --filter @hunchlabs/database db:migrate:deploy",
     "db:validate": "pnpm --filter @hunchlabs/database db:validate",
     "db:seed": "pnpm --filter @hunchlabs/database db:seed",
+    "db:reset": "pnpm --filter @hunchlabs/database db:reset",
     "deps:check": "node tooling/scripts/check-deps.mjs",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
-    "clean": "turbo run clean"
+    "clean": "turbo run clean",
+    "supabase:setup": "bash infra/scripts/supabase-local.sh setup",
+    "supabase:start": "bash infra/scripts/supabase-local.sh start",
+    "supabase:stop": "bash infra/scripts/supabase-local.sh stop",
+    "supabase:status": "bash infra/scripts/supabase-local.sh status"
   },
   "devDependencies": {
     "prettier": "^3.4.2",
