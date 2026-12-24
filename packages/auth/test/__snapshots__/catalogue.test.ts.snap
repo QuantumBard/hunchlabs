@@ -1,0 +1,73 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`organisation permission matrix (Plan 01 §5.4) > matches the snapshot 1`] = `
+"permission                       OWNER       ADMIN       MANAGER     OPERATIONS  VIEWER     
+workspace:manage                 ✓           ✓           ·           ·           ·          
+workspace:transfer_ownership     ✓           ·           ·           ·           ·          
+workspace:delete                 ✓           ·           ·           ·           ·          
+member:read                      ✓           ✓           ✓           ✓           ✓          
+member:manage                    ✓           ✓           ·           ·           ·          
+audit:read                       ✓           ✓           ·           ·           ·          
+seller_profile:read              ✓           ✓           ✓           ✓           ✓          
+seller_profile:manage            ✓           ✓           ·           ·           ·          
+payout_account:manage            ✓           ·           ·           ·           ·          
+product:read                     ✓           ✓           ✓           ✓           ✓          
+product:write                    ✓           ✓           ✓           ·           ·          
+product:submit                   ✓           ✓           ✓           ·           ·          
+media:upload                     ✓           ✓           ✓           ·           ·          
+batch:read                       ✓           ✓           ✓           ✓           ✓          
+batch:write                      ✓           ✓           ✓           ·           ·          
+batch:submit                     ✓           ✓           ✓           ·           ·          
+batch:manage                     ✓           ✓           ✓           ·           ·          
+batch:publish                    ✓           ✓           ·           ·           ·          
+batch:cancel                     ✓           ·           ·           ·           ·          
+preorder:read                    ✓           ✓           ✓           ✓           ✓          
+preorder:read_pii                ✓           ✓           ·           ·           ·          
+dispatch:manage                  ✓           ✓           ✓           ·           ·          
+dispatch:export                  ✓           ✓           ·           ✓           ·          
+finance:read                     ✓           ✓           ·           ✓           ·          
+grievance:respond                ✓           ✓           ✓           ·           ·          
+billing:read                     ✓           ✓           ·           ·           ·          
+billing:manage                   ✓           ✓           ·           ·           ·          "
+`;
+
+exports[`platform permission matrix (Plan 01 §5.4, Plan 02 A1-5) > matches the snapshot 1`] = `
+"permission                       SUPPORT     MODERATOR   FINANCE     SUPER_ADMIN
+admin.user:read                  ✓           ✓           ✓           ✓          
+admin.user:pii_reveal            ✓           ·           ✓           ✓          
+admin.user:suspend               ·           ·           ·           ✓          
+admin.user:recover               ✓           ·           ·           ✓          
+admin.dpr:manage                 ✓           ·           ·           ✓          
+admin.staff:manage               ·           ·           ·           ✓          
+admin.flags:manage               ·           ·           ·           ✓          
+admin.audit:read                 ·           ·           ·           ✓          
+admin.moderation:decide          ·           ✓           ·           ✓          
+admin.risk:decide                ·           ✓           ·           ✓          
+admin.seller:manage              ·           ✓           ·           ✓          
+admin.batch:intervene            ·           ✓           ·           ✓          
+admin.catalog:manage             ·           ✓           ·           ✓          
+admin.grievance:manage           ✓           ·           ·           ✓          
+admin.finance:read               ·           ·           ✓           ✓          
+admin.refund:execute             ·           ·           ✓           ·          
+admin.payout:approve             ·           ·           ✓           ·          "
+`;
+
+exports[`step-up (Plan 01 §7.2, Plan 02 A1-6) > lists the A1-6 actions 1`] = `
+{
+  "APPROVE_PAYOUT": "admin.payout:approve",
+  "CANCEL_BATCH": "batch:cancel",
+  "CHANGE_PAYOUT_ACCOUNT": "payout_account:manage",
+  "DELETE_WORKSPACE": "workspace:delete",
+  "EXECUTE_MANUAL_REFUND": "admin.refund:execute",
+  "EXPORT_MANIFEST_PII": "dispatch:export",
+  "INTERVENE_BATCH": "admin.batch:intervene",
+  "MANAGE_FLAGS": "admin.flags:manage",
+  "MANAGE_SELLER": "admin.seller:manage",
+  "MANAGE_STAFF": "admin.staff:manage",
+  "RECOVER_USER": "admin.user:recover",
+  "REMOVE_PRIVILEGED_MEMBER": "member:manage",
+  "REVEAL_USER_PII": "admin.user:pii_reveal",
+  "SUSPEND_USER": "admin.user:suspend",
+  "TRANSFER_OWNERSHIP": "workspace:transfer_ownership",
+}
+`;
